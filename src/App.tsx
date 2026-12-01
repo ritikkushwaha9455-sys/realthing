@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { AdminPage } from './pages/AdminPage';
 import { ExplorePage } from './pages/ExplorePage';
+import { MessagesPage } from './pages/MessagesPage';
 import { RequireAuth } from './components/layout/RequireAuth';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { GuidelinesPage } from './pages/GuidelinesPage';
@@ -33,6 +34,8 @@ export function App() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/messages" element={<MessagesPage />} />
+          <Route path="/messages/:conversationId" element={<MessagesPage />} />
           <Route path="/admin" element={<AdminPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />

@@ -330,3 +330,15 @@ Not tested here (needs your accounts): the real Supabase Management API and CLI,
 - The decorative Stitch photos load from `public/images/` once you run `npm run images` (and commit them). Until then the site uses the original Stitch links, and a pink tile if those break.
 - The search box is hidden on phones, as in the Stitch design.
 - Fonts use the Apple system stack you asked for (SF Pro on Apple devices, Segoe UI on Windows), so it looks slightly different from the Inter font in the Stitch preview.
+
+## Messages (direct chat)
+
+Private one-to-one chat at **/messages** (sidebar → Messages, phone header → chat icon, or **Message** on a profile).
+
+- Inbox with search, last message, time, unread counts and muted chats; **New message** to find people.
+- Live delivery, edits, deletions and **Seen** through Supabase Realtime; **Typing…** through a realtime broadcast (nothing stored). If the live connection drops, the app checks every few seconds instead.
+- Photos (JPG, PNG, WebP, GIF up to 5 MB) in a private `chat-media` bucket, shown through short-lived signed links.
+- Edit, copy, delete for everyone; mute, block/unblock, delete conversation (for you only).
+- Settings → Messages: who can start a chat with you (Everyone / People I follow / Nobody). Enforced in the database, together with blocks, duplicate protection (client ids) and a rate limit (20 messages per 30 seconds).
+- Set up on an existing project: run `supabase/upgrade-messages.sql` once in the SQL Editor.
+- Not built yet: online status, replying to a specific message, "delete for me" of single messages, upload progress bars.

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useMessages } from '../../context/MessagesContext';
 import { useNotifications } from '../../context/NotificationsContext';
 import { Avatar } from '../ui/Avatar';
 import { BrandLink } from '../ui/BrandLink';
@@ -14,6 +15,7 @@ interface AppHeaderProps {
 export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
   const { user, profile } = useAuth();
   const { unreadCount } = useNotifications();
+  const { unread: unreadMessages } = useMessages();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -101,6 +103,11 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
         <div className="flex items-center gap-sm">
           {user ? (
             <>
+              <Link to="/messages" className="chip-btn" aria-label={`Messages${unreadMessages ? `, ${unreadMessages} unread` : ''}`}>
+                <Icon name="messages" className="text-[18px]" />
+                <span className="hidden md:inline">Messages</span>
+                {unreadMessages > 0 && <span className="badge-count">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
+              </Link>
               <Link to="/notifications" className="chip-btn" aria-label={`Activity${unreadCount ? `, ${unreadCount} new` : ''}`}>
                 <Icon name="notifications" className="text-[18px]" />
                 <span className="hidden md:inline">Activity</span>

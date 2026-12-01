@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (131 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (173 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -278,3 +278,100 @@ select pg_temp.check('stats: top posts + most active members', jsonb_typeof(s ->
 reset role;
 select pg_temp.check('bad visitor input is cleaned (page, source, device)', exists (select 1 from public.page_views where visitor_id = '88888888-8888-4888-8888-888888888888' and page = 'other' and source = 'other' and device = 'desktop'));
 select pg_temp.check('signed-in visit remembers the member', exists (select 1 from public.page_views where page = 'settings' and user_id = '55555555-5555-5555-5555-555555555555'));
+
+-- ---------------------------------------------------------------------------
+-- Messages
+-- ---------------------------------------------------------------------------
+set role authenticated;
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select public.start_conversation('55555555-5555-5555-5555-555555555555') as conv \gset
+select pg_temp.check('chat: starting again reuses the same conversation', public.start_conversation('55555555-5555-5555-5555-555555555555') = :'conv');
+select pg_temp.expect_error('chat: cannot message yourself', $$select public.start_conversation('11111111-1111-1111-1111-111111111111')$$);
+select pg_temp.check('chat: empty new chat shows in my inbox only', (select count(*) from public.list_conversations()) = 1);
+select (public.send_message(:'conv', 'aaaaaaaa-0000-4000-8000-00000000c001', '  Hi Dana  ')).id as m1 \gset
+select pg_temp.check('chat: message saved (trimmed)', (select body from public.messages where client_id = 'aaaaaaaa-0000-4000-8000-00000000c001') = 'Hi Dana');
+select public.send_message(:'conv', 'aaaaaaaa-0000-4000-8000-00000000c001', 'Hi Dana');
+select pg_temp.check('chat: retrying the same send makes no duplicate', (select count(*) from public.messages where conversation_id = :'conv') = 1);
+select pg_temp.expect_error('chat: empty message rejected', $$select public.send_message('$$ || :'conv' || $$', gen_random_uuid(), '   ')$$);
+select pg_temp.expect_error('chat: 2001-character message rejected', $$select public.send_message('$$ || :'conv' || $$', gen_random_uuid(), repeat('x', 2001))$$);
+select pg_temp.expect_error('chat: no direct inserts (only the safe function)', $$insert into public.messages (conversation_id, sender_id, client_id, body) values ('$$ || :'conv' || $$', '11111111-1111-1111-1111-111111111111', gen_random_uuid(), 'sneaky')$$);
+select pg_temp.expect_error('chat: photo path must belong to this chat', $$select public.send_message('$$ || :'conv' || $$', gen_random_uuid(), '', 'someone-else/x.jpg')$$);
+
+-- an outsider sees nothing and cannot write
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('chat: outsider cannot read the messages', (select count(*) from public.messages) = 0);
+select pg_temp.check('chat: outsider cannot see the conversation', (select count(*) from public.conversations) = 0 and (select count(*) from public.list_conversations()) = 0);
+select pg_temp.expect_error('chat: outsider cannot send into it', $$select public.send_message('$$ || :'conv' || $$', gen_random_uuid(), 'hello?')$$);
+select pg_temp.expect_error('chat: outsider cannot mark it read or edit', $$select public.edit_message('$$ || :'m1' || $$', 'hacked')$$);
+
+-- the other person: inbox, unread, read receipts
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('chat: recipient sees it with 1 unread', (select unread from public.list_conversations() where conversation_id = :'conv') = 1 and public.unread_message_total() = 1);
+select pg_temp.check('chat: inbox shows the other person and last message', exists (select 1 from public.list_conversations() where other_handle = 'alice' and last_body = 'Hi Dana'));
+select public.mark_conversation_read(:'conv');
+select pg_temp.check('chat: reading clears the unread count', public.unread_message_total() = 0);
+select pg_temp.check('chat: members can see each other''s read time ("Seen")', (select count(*) from public.conversation_members where conversation_id = :'conv') = 2);
+select pg_temp.expect_error('chat: cannot edit someone else''s message', $$select public.edit_message('$$ || :'m1' || $$', 'changed')$$);
+select pg_temp.expect_error('chat: cannot delete someone else''s message', $$select public.delete_message('$$ || :'m1' || $$')$$);
+select public.send_message(:'conv', 'bbbbbbbb-0000-4000-8000-00000000c002', 'Hey Alice!');
+select public.set_conversation_muted(:'conv', true);
+
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('chat: sender can edit (marked edited)', (select edited_at is not null and body = 'Hi Dana!' from public.edit_message(:'m1', 'Hi Dana!')));
+select pg_temp.check('chat: delete for everyone blanks the message', (select deleted_at is not null and body = '' from public.delete_message(:'m1')));
+select pg_temp.check('chat: deleted messages don''t count as unread', public.unread_message_total() = 1);
+
+-- message privacy
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('chat: muted chat leaves the badge', public.unread_message_total() = 0);
+update public.user_settings set message_privacy = 'nobody' where user_id = '55555555-5555-5555-5555-555555555555';
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.expect_error('privacy "Nobody": new chats refused', $$select public.start_conversation('55555555-5555-5555-5555-555555555555')$$);
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+update public.user_settings set message_privacy = 'following' where user_id = '55555555-5555-5555-5555-555555555555';
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.expect_error('privacy "People I follow": strangers refused', $$select public.start_conversation('55555555-5555-5555-5555-555555555555')$$);
+reset role;
+insert into public.follows (follower_id, following_id, status) values ('55555555-5555-5555-5555-555555555555', '44444444-4444-4444-4444-444444444444', 'accepted') on conflict do nothing;
+set role authenticated;
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('privacy "People I follow": people they follow get through', public.start_conversation('55555555-5555-5555-5555-555555555555') is not null);
+select pg_temp.expect_error('privacy setting only accepts the 3 choices', $$update public.user_settings set message_privacy = 'friends' where user_id = '44444444-4444-4444-4444-444444444444'$$);
+
+-- blocking
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+insert into public.blocks (blocker_id, blocked_id) values ('11111111-1111-1111-1111-111111111111', '55555555-5555-5555-5555-555555555555');
+select pg_temp.expect_error('block: you cannot send to someone you blocked', $$select public.send_message('$$ || :'conv' || $$', gen_random_uuid(), 'hi again')$$);
+select pg_temp.check('block: inbox marks them as blocked', (select blocked_by_me from public.list_conversations() where conversation_id = :'conv'));
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.expect_error('block: the blocked person cannot send either', $$select public.send_message('$$ || :'conv' || $$', gen_random_uuid(), 'why?')$$);
+select pg_temp.check('block: blocked person cannot see the block list', (select count(*) from public.blocks) = 0);
+select pg_temp.expect_error('block: cannot block on someone else''s behalf', $$insert into public.blocks (blocker_id, blocked_id) values ('11111111-1111-1111-1111-111111111111', '44444444-4444-4444-4444-444444444444')$$);
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+delete from public.blocks where blocked_id = '55555555-5555-5555-5555-555555555555';
+select pg_temp.check('block: unblocking allows messages again', (select id is not null from public.send_message(:'conv', gen_random_uuid(), 'Back!')));
+
+-- delete conversation = clear history for me only
+select public.clear_conversation(:'conv');
+select pg_temp.check('clear: history hidden for me', (select count(*) from public.messages where conversation_id = :'conv') = 0);
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('clear: the other person still has it', (select count(*) from public.messages where conversation_id = :'conv') = 3);
+
+-- rate limit
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select count(public.send_message(:'conv', gen_random_uuid(), 'flood ' || g)) from generate_series(1, 18) g;
+select pg_temp.expect_error('rate limit: 21st message in 30 seconds is refused', $$select public.send_message('$$ || :'conv' || $$', gen_random_uuid(), 'one too many')$$);
+reset role;
+
+-- chat photos (storage)
+set role authenticated;
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('photos: a member can upload into their chat folder', pg_temp.rows_affected($$insert into storage.objects (bucket_id, name, owner) values ('chat-media', '$$ || :'conv' || $$/11111111-1111-1111-1111-111111111111/a.jpg', '11111111-1111-1111-1111-111111111111')$$) = 1);
+select pg_temp.expect_error('photos: cannot upload as someone else', $$insert into storage.objects (bucket_id, name) values ('chat-media', '$$ || :'conv' || $$/55555555-5555-5555-5555-555555555555/b.jpg')$$);
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('photos: outsiders cannot see chat photos', (select count(*) from storage.objects where bucket_id = 'chat-media') = 0);
+select pg_temp.expect_error('photos: outsiders cannot upload into the chat', $$insert into storage.objects (bucket_id, name) values ('chat-media', '$$ || :'conv' || $$/44444444-4444-4444-4444-444444444444/c.jpg')$$);
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('photos: the other member can see them', (select count(*) from storage.objects where bucket_id = 'chat-media') = 1);
+reset role;
+select pg_temp.check('chat-media bucket is private', (select not public from storage.buckets where id = 'chat-media'));

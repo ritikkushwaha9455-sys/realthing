@@ -4,6 +4,7 @@ import type { FollowStatus, Profile } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import { FollowButton } from './FollowButton';
+import { MessageButton } from './MessageButton';
 
 interface ProfileHeaderProps {
   profile: Profile;
@@ -41,7 +42,10 @@ export function ProfileHeader({ profile, stats, isOwn, followStatus, onFollowCha
                 Edit profile
               </button>
             ) : (
-              <FollowButton targetId={profile.id} status={followStatus} onChange={onFollowChange} />
+              <>
+                <MessageButton userId={profile.id} name={profile.displayName} />
+                <FollowButton targetId={profile.id} status={followStatus} onChange={onFollowChange} />
+              </>
             )}
           </div>
         </div>

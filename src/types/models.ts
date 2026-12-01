@@ -80,3 +80,35 @@ export interface FollowRequest {
   createdAt: string;
   follower: ProfileSummary;
 }
+
+export type MessagePrivacy = 'everyone' | 'following' | 'nobody';
+
+export interface ConversationSummary {
+  id: string;
+  other: ProfileSummary;
+  lastBody: string | null;
+  lastSenderId: string | null;
+  lastHasImage: boolean;
+  lastDeleted: boolean;
+  lastAt: string;
+  unread: number;
+  muted: boolean;
+  blockedByMe: boolean;
+  otherLastRead: string | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  clientId: string;
+  body: string;
+  imagePath: string | null;
+  imageUrl: string | null;
+  createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+  /** Only for messages this device is sending. */
+  status?: 'sending' | 'failed';
+  localFile?: File | null;
+}

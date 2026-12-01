@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FormAlert } from '../components/auth/FormAlert';
 import { AppearanceCard } from '../components/settings/AppearanceCard';
 import { InstallAppCard } from '../components/settings/InstallAppCard';
+import { MessagesPrivacyCard } from '../components/settings/MessagesPrivacyCard';
 import { Avatar } from '../components/ui/Avatar';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Icon } from '../components/ui/Icon';
@@ -273,6 +274,8 @@ export function SettingsPage() {
           />
         </div>
       </section>
+
+      <MessagesPrivacyCard />
 
       <InstallAppCard />
 

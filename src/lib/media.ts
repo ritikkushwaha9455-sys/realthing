@@ -1,6 +1,6 @@
 import { AVATAR_BUCKET, MEDIA_BUCKET, supabase } from './supabase';
 
-export type UploadKind = 'image' | 'video' | 'audio' | 'avatar';
+export type UploadKind = 'image' | 'video' | 'audio' | 'avatar' | 'chat';
 
 interface UploadRule {
   /** MIME type → file extension stored in the database. */
@@ -18,6 +18,7 @@ export const UPLOAD_RULES: Record<UploadKind, UploadRule> = {
   video: { types: { 'video/mp4': 'mp4', 'video/webm': 'webm' }, maxBytes: 50 * MB, hint: 'MP4 or WebM, up to 50 MB.' },
   audio: { types: { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3' }, maxBytes: 20 * MB, hint: 'MP3, up to 20 MB.' },
   avatar: { types: IMAGE_TYPES, maxBytes: 2 * MB, hint: 'JPG, PNG, WebP or GIF, up to 2 MB.' },
+  chat: { types: IMAGE_TYPES, maxBytes: 5 * MB, hint: 'JPG, PNG, WebP or GIF, up to 5 MB.' },
 };
 
 export const acceptFor = (kind: UploadKind) =>

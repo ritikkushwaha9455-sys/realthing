@@ -1,6 +1,7 @@
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useComposer } from '../../context/ComposerContext';
+import { useMessages } from '../../context/MessagesContext';
 import { useNotifications } from '../../context/NotificationsContext';
 import { FEED_FILTERS, parseFeedFilter } from '../../lib/feed-filters';
 import { useInstallApp } from '../../lib/pwa';
@@ -13,6 +14,7 @@ import { Icon } from '../ui/Icon';
 export function Sidebar({ open }: { open: boolean }) {
   const { user, isAdmin, signOut } = useAuth();
   const { unreadCount } = useNotifications();
+  const { unread: unreadMessages } = useMessages();
   const { openComposer } = useComposer();
   const { canInstall, install } = useInstallApp();
   const { pathname } = useLocation();
@@ -53,6 +55,13 @@ export function Sidebar({ open }: { open: boolean }) {
             <NavLink to="/profile" className="nav-item-quiet">
               <Icon name="person" className="text-[19px]" />
               My profile
+            </NavLink>
+            <NavLink to="/messages" className="nav-item-quiet justify-between">
+              <span className="flex items-center gap-sm">
+                <Icon name="messages" className="text-[19px]" />
+                Messages
+              </span>
+              {unreadMessages > 0 && <span className="badge-count">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
             </NavLink>
             <NavLink to="/notifications" className="nav-item-quiet justify-between">
               <span className="flex items-center gap-sm">

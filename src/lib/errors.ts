@@ -24,6 +24,9 @@ const DB_MESSAGES: Record<string, string> = {
   PGRST116: 'That couldn’t be found. It may have been deleted.',
 };
 
+const TECHNICAL = /permission denied|row-level security|violates|relation |function |column |syntax|constraint|null value|duplicate key|invalid input/i;
+const isFriendly = (message: string) => /^[A-Z]/.test(message) && !TECHNICAL.test(message) && message.length < 200;
+
 function isNetworkError(error: MaybeError) {
   return error.name === 'AuthRetryableFetchError' || /failed to fetch|networkerror|load failed/i.test(error.message ?? '');
 }
@@ -33,6 +36,8 @@ export function errorMessage(error: unknown, fallback = 'Something went wrong. T
   if (!error) return fallback;
   const err = error as MaybeError;
   if (err.code && AUTH_MESSAGES[err.code]) return AUTH_MESSAGES[err.code];
+  // Messages written for people in our database functions (e.g. "This account isn’t accepting new messages.")
+  if (err.code && /^(42501|22023|22001|P0002|53400|P0001)$/.test(err.code) && err.message && isFriendly(err.message)) return err.message;
   if (err.code && DB_MESSAGES[err.code]) return DB_MESSAGES[err.code];
   if (isNetworkError(err)) return 'Can’t reach realfeed. Check your connection and try again.';
   if (error instanceof Error && error.message && !/^[A-Z_]+$/.test(error.message)) return error.message;
