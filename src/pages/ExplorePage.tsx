@@ -27,9 +27,11 @@ function PeopleList({ people, empty }: { people: ProfileSummary[]; empty: string
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1 font-label text-label-lg text-on-surface">
                         <span className="truncate">{person.displayName}</span>
-                        {person.isVerified && <VerifiedBadge />}
                       </span>
-              <span className="block truncate font-body text-body-sm text-on-surface-variant">@{person.handle}</span>
+              <span className="flex items-center gap-1 font-body text-body-sm text-on-surface-variant">
+                <span className="truncate">@{person.handle}</span>
+                {person.isVerified && <VerifiedBadge />}
+              </span>
             </span>
             <Icon name="chevron_right" className="text-[20px] text-on-surface-variant" />
           </Link>

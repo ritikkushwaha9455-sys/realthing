@@ -579,10 +579,16 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
             <span className="min-w-0">
               <span className="flex items-center gap-1 font-label text-label-lg text-on-surface">
                 <span className="truncate">{other.displayName}</span>
-                {other.isVerified && <VerifiedBadge />}
               </span>
-              <span className="block truncate font-body text-body-sm text-on-surface-variant" aria-live="polite">
-                {typing ? 'Typing…' : `@${other.handle}`}
+              <span className="flex items-center gap-1 font-body text-body-sm text-on-surface-variant" aria-live="polite">
+                {typing ? (
+                  'Typing…'
+                ) : (
+                  <>
+                    <span className="truncate">@{other.handle}</span>
+                    {other.isVerified && <VerifiedBadge />}
+                  </>
+                )}
               </span>
             </span>
           </Link>

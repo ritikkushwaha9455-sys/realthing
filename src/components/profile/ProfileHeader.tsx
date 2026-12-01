@@ -53,11 +53,11 @@ export function ProfileHeader({ profile, stats, isOwn, followStatus, onFollowCha
 
         <div className="flex flex-col gap-sm">
           <div className="flex flex-wrap items-baseline gap-sm">
-            <h1 className="inline-flex items-center gap-xs break-words font-headline text-headline-lg-mobile text-on-surface md:text-headline-lg">
-              {profile.displayName}
-              {profile.isVerified && <VerifiedBadge className="h-[22px] w-[22px]" />}
-            </h1>
-            <span className="font-body text-body-md text-on-surface-variant">@{profile.handle}</span>
+            <h1 className="break-words font-headline text-headline-lg-mobile text-on-surface md:text-headline-lg">{profile.displayName}</h1>
+            <span className="inline-flex items-center gap-1 font-body text-body-md text-on-surface-variant">
+              @{profile.handle}
+              {profile.isVerified && <VerifiedBadge />}
+            </span>
             {profile.isPrivate && (
               <span className="inline-flex items-center gap-1 rounded-full bg-surface-secondary px-2.5 py-1 font-label text-label-sm text-on-surface-variant">
                 <Icon name="lock" className="text-[14px]" />

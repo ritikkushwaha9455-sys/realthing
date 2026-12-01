@@ -184,11 +184,11 @@ export function VerificationPanel({ refreshKey }: { refreshKey: number }) {
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1 font-label text-label-lg text-on-surface">
                     <span className="truncate">{person.display_name}</span>
-                    <VerifiedBadge />
                   </p>
-                  <p className="font-body text-body-sm text-on-surface-variant">
+                  <p className="flex items-center gap-1 font-body text-body-sm text-on-surface-variant">
                     @{person.handle}
-                    {person.category && ` · ${CATEGORY_LABELS[person.category]}`}
+                    <VerifiedBadge />
+                    {person.category && <span>· {CATEGORY_LABELS[person.category]}</span>}
                   </p>
                 </div>
                 <button type="button" onClick={() => setRevoking({ id: person.user_id, handle: person.handle })} className="pill-outline py-1.5 text-error">

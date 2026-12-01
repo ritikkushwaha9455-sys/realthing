@@ -166,10 +166,10 @@ export function SettingsPage() {
             <div className="min-w-0">
               <h2 className="flex items-center gap-1 font-title text-title-lg text-on-surface">
                 <span className="truncate">{profile.displayName}</span>
-                {profile.isVerified && <VerifiedBadge />}
               </h2>
-              <p className="truncate font-body text-body-sm text-on-surface-variant">
-                @{profile.handle}
+              <p className="flex items-center gap-1 font-body text-body-sm text-on-surface-variant">
+                <span className="truncate">@{profile.handle}</span>
+                {profile.isVerified && <VerifiedBadge />}
               </p>
             </div>
           </div>
