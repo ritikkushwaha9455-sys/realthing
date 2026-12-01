@@ -39,6 +39,9 @@ export interface Post {
   createdAt: string;
   author: ProfileSummary;
   mediaPath: string | null;
+  posterPath: string | null;
+  /** Signed link to a reel's poster frame. */
+  posterUrl: string | null;
   audioPath: string | null;
   /** Short-lived signed links for private storage files. */
   mediaUrl: string | null;
@@ -60,6 +63,8 @@ export interface Comment {
   body: string;
   createdAt: string;
   author: ProfileSummary;
+  parentId: string | null;
+  editedAt: string | null;
 }
 
 export type FollowStatus = 'none' | 'pending' | 'accepted';

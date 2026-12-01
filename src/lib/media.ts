@@ -80,3 +80,70 @@ export async function signMediaPaths(paths: string[]): Promise<Map<string, strin
   }
   return result;
 }
+
+/** Reels limits (change here). */
+export const REEL_LIMITS = { maxSeconds: 180, minSide: 200, maxSide: 4096 };
+
+export interface VideoCheck {
+  problem: string | null;
+  poster: Blob | null;
+  width: number;
+  height: number;
+  duration: number;
+}
+
+/** Reads a video's length and size in the browser and grabs a poster frame (JPEG, longest side ≤ 720px). */
+export async function inspectVideo(file: File): Promise<VideoCheck> {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.src = url;
+  const fail = (problem: string): VideoCheck => ({ problem, poster: null, width: 0, height: 0, duration: 0 });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error('timeout')), 15000);
+      video.onloadedmetadata = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
+      video.onerror = () => {
+        window.clearTimeout(timer);
+        reject(new Error('unreadable'));
+      };
+    });
+    const { duration, videoWidth: width, videoHeight: height } = video;
+    if (!width || !height) return fail('This video can’t be read. Try an MP4 or WebM file.');
+    if (Number.isFinite(duration) && duration > REEL_LIMITS.maxSeconds) return fail(`Videos can be up to ${REEL_LIMITS.maxSeconds / 60} minutes long.`);
+    if (Math.min(width, height) < REEL_LIMITS.minSide) return fail('That video is too small. Use one at least 200 pixels wide.');
+    if (Math.max(width, height) > REEL_LIMITS.maxSide) return fail('That video is larger than 4K. Export a smaller version and try again.');
+
+    let poster: Blob | null = null;
+    try {
+      video.currentTime = Math.min(1, (Number.isFinite(duration) ? duration : 2) / 2);
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, 3000);
+        video.onseeked = () => {
+          window.clearTimeout(timer);
+          resolve();
+        };
+      });
+      const scale = Math.min(1, 720 / Math.max(width, height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      poster = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+    } catch {
+      poster = null; // a poster is nice to have, never required
+    }
+    return { problem: null, poster, width, height, duration };
+  } catch {
+    return fail('This video can’t be read. Try an MP4 or WebM file.');
+  } finally {
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}

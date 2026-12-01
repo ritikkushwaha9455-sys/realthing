@@ -345,3 +345,15 @@ Private one-to-one chat at **/messages** (desktop sidebar or header → Messages
 - Database rules: only members read a chat, blocks and "who can message you" (Everyone / People I follow / Nobody) are enforced in SQL, 20 messages per 30 seconds.
 - Set up / upgrade an existing project: run `supabase/upgrade-messages.sql` in the SQL Editor (safe to run again; it upgrades older chat installs without touching existing messages).
 - Not built: online / last-active status, upload progress bars, a moderator screen for message reports (they're stored and readable by admins).
+
+## Usernames
+
+Edit profile → **Username** (3–30 characters: letters, numbers, `_` and `.`; no dot at the start/end, no `..`). The app checks availability while you type; the database has the final say (unique, case-insensitive, reserved and abusive names blocked, at most 5 changes a day — the same rules apply to direct API updates through a trigger). Posts, comments, follows, chats and notifications use the permanent account id, so nothing moves. Old `/u/old-name` links redirect to the new name until someone else claims the old one.
+
+## Reels
+
+**/reels** (phone bottom bar → Reels, or sidebar → Reels) is a full-screen vertical viewer of video posts (`posts.type = 'reel'`, MP4/WebM). One reel plays at a time (muted by default because of browser autoplay rules; tap 🔇 for sound), only the reels next to the current one are loaded, playback pauses when the tab is hidden. Swipe / mouse wheel / ↑↓ keys / the up-down buttons move between reels; tap to pause; Space pauses and `m` mutes on a computer. Like, Comment (bottom sheet on phones, side panel on computers, with replies and edits), Share (copy link, the phone's share menu, or send in Messages) and Save all use the existing tables. `/reels?id=<post id>` opens a specific reel; the viewer remembers where you were.
+
+Uploading: the composer's video button checks length (≤ 3 minutes), size (200 px – 4K) and grabs a poster frame in the browser (`posts.poster_path`). Limits live in `REEL_LIMITS` in `src/lib/media.ts`. The browser does not transcode or compress video; for large scale, add a media service (e.g. Mux or Cloudflare Stream) for compression, thumbnails and adaptive streaming.
+
+Set up on an existing project: run `supabase/upgrade-usernames-reels.sql` once in the SQL Editor.

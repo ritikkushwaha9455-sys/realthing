@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, ArrowRight, ArrowUp, Asterisk, Ban, Bell, BellOff, Bookmark, CalendarDays, Check, CheckCheck, ChevronRight, CircleAlert,
+  ArrowLeft, ArrowRight, ArrowUp, Asterisk, Ban, Bell, BellOff, Bookmark, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, ChevronUp, Link2, CircleAlert,
   CircleUserRound, Clapperboard, Clock, Cloud, CloudOff, Compass, Copy, Download, Ellipsis, Eye, EyeOff, FileText, Flag, Heart,
   House, ImagePlus, Images, KeyRound, LayoutDashboard, Leaf, ListChecks, LoaderCircle, Lock, LogIn, LogOut, Mail, MapPin,
   Maximize, Menu, MessageCircle, MessagesSquare, Reply, Monitor, Paperclip, Moon, MousePointerClick, Music2, Pause, Pencil, Play, Plus, RefreshCw,
@@ -49,6 +49,8 @@ const ICONS: Record<string, LucideIcon> = {
   edit_note: SquarePen,
   emoji: Smile,
   error: CircleAlert,
+  expand_less: ChevronUp,
+  expand_more: ChevronDown,
   explore: Search,
   explore_off: Compass,
   favorite: Heart,
@@ -61,6 +63,7 @@ const ICONS: Record<string, LucideIcon> = {
   ios_share: Send,
   upload: Upload,
   key: KeyRound,
+  link: Link2,
   light_mode: Sun,
   location_on: MapPin,
   lock: Lock,

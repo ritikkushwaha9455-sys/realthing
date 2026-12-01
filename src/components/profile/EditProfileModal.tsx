@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../lib/errors';
 import { UPLOAD_RULES, acceptFor, fileProblem } from '../../lib/media';
-import { updateProfile, uploadAvatar } from '../../services/profiles';
+import { HANDLE_RULES, handleProblem, normalizeHandle } from '../../lib/validation';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { changeHandle, checkHandle, updateProfile, uploadAvatar, type HandleStatus } from '../../services/profiles';
 import type { Profile } from '../../types/models';
 import { FormAlert } from '../auth/FormAlert';
 import { Avatar } from '../ui/Avatar';
@@ -26,6 +29,11 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
   const menuRef = useRef<HTMLDivElement>(null);
   const pencilRef = useRef<HTMLButtonElement>(null);
 
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [handle, setHandle] = useState(profile.handle);
+  const [handleStatus, setHandleStatus] = useState<HandleStatus | 'checking' | 'error' | null>(null);
+  const debouncedHandle = useDebouncedValue(handle, 400);
   const [name, setName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
   const [avatarUrl, setAvatarUrl] = useState(profile.avatarUrl);
@@ -39,11 +47,34 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
   useEffect(() => {
     if (!open) return;
     setName(profile.displayName);
+    setHandle(profile.handle);
+    setHandleStatus(null);
     setBio(profile.bio);
     setAvatarUrl(profile.avatarUrl);
     setError(null);
     setMenuOpen(false);
   }, [open, profile]);
+
+  // Live username check (debounced). The database has the final say when saving.
+  useEffect(() => {
+    if (!open) return;
+    if (debouncedHandle === profile.handle) {
+      setHandleStatus(null);
+      return;
+    }
+    if (handleProblem(debouncedHandle)) {
+      setHandleStatus('invalid');
+      return;
+    }
+    let active = true;
+    setHandleStatus('checking');
+    checkHandle(debouncedHandle)
+      .then((status) => active && setHandleStatus(status))
+      .catch(() => active && setHandleStatus('error'));
+    return () => {
+      active = false;
+    };
+  }, [debouncedHandle, open, profile.handle]);
 
   // Close the photo menu on outside click or Esc; focus its first item when it opens.
   useEffect(() => {
@@ -113,12 +144,22 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
       setError('Add a display name.');
       return;
     }
+    const handleChanged = handle !== profile.handle;
+    if (handleChanged) {
+      const problem = handleProblem(handle);
+      if (problem) return setError(problem);
+      if (handleStatus === 'taken') return setError('This username is already taken.');
+      if (handleStatus === 'reserved') return setError('This username isn’t available.');
+    }
     setBusy(true);
     setError(null);
     try {
-      applySaved(await updateProfile(user.id, { displayName: name, bio }));
+      const newHandle = handleChanged ? await changeHandle(handle) : profile.handle;
+      const saved = await updateProfile(user.id, { displayName: name, bio });
+      applySaved({ ...saved, handle: newHandle });
       onClose();
-      toast('Profile updated');
+      toast(handleChanged ? `Profile updated. You’re now @${newHandle}` : 'Profile updated');
+      if (handleChanged && location.pathname === `/u/${profile.handle}`) navigate(`/u/${newHandle}`, { replace: true });
     } catch (failure) {
       setError(errorMessage(failure, 'Your changes didn’t save. Try again.'));
     } finally {
@@ -226,6 +267,38 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
             <input id={`${ids}-name`} value={name} maxLength={50} required disabled={busy} onChange={(e) => setName(e.target.value)} className="input" />
           </div>
           <div className="field">
+            <label htmlFor={`${ids}-handle`} className="field-label">
+              Username
+            </label>
+            <div className="relative flex items-center">
+              <span aria-hidden="true" className="pointer-events-none absolute left-md font-body text-body-md text-on-surface-variant">
+                @
+              </span>
+              <input
+                id={`${ids}-handle`}
+                value={handle}
+                maxLength={30}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                disabled={busy}
+                aria-describedby={`${ids}-handle-status`}
+                aria-invalid={handleStatus === 'invalid' || handleStatus === 'taken' || handleStatus === 'reserved'}
+                onChange={(e) => setHandle(normalizeHandle(e.target.value))}
+                className="input pl-8"
+              />
+            </div>
+            <p id={`${ids}-handle-status`} role="status" className={`min-h-[1.25rem] font-body text-body-sm ${handleStatus === 'available' ? 'text-success' : handleStatus && handleStatus !== 'checking' && handleStatus !== 'current' ? 'text-error' : 'text-on-surface-variant'}`}>
+              {handleStatus === 'checking' && 'Checking…'}
+              {handleStatus === 'available' && '✓ Username is available'}
+              {handleStatus === 'taken' && 'This username is already taken'}
+              {handleStatus === 'reserved' && 'This username isn’t available'}
+              {handleStatus === 'invalid' && HANDLE_RULES}
+              {handleStatus === 'error' && 'Couldn’t check right now. You can still try to save.'}
+              {(handleStatus === null || handleStatus === 'current') && `realfeed.sbs/u/${handle || profile.handle}`}
+            </p>
+          </div>
+          <div className="field">
             <label htmlFor={`${ids}-bio`} className="field-label">
               Bio
             </label>
@@ -239,7 +312,7 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
             <button type="button" onClick={onClose} disabled={busy} className="btn-secondary px-md py-2.5">
               Cancel
             </button>
-            <button type="submit" disabled={busy || photoBusy} className="btn-primary py-2.5">
+            <button type="submit" disabled={busy || photoBusy || handleStatus === 'checking'} className="btn-primary py-2.5">
               {busy ? 'Saving…' : 'Save changes'}
             </button>
           </div>

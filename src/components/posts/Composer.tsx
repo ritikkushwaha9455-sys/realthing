@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../lib/errors';
-import { UPLOAD_RULES, acceptFor, fileProblem, type UploadKind } from '../../lib/media';
+import { UPLOAD_RULES, acceptFor, fileProblem, inspectVideo, type UploadKind } from '../../lib/media';
 import { createPost } from '../../services/posts';
 import type { Post, PostType } from '../../types/models';
 import { FormAlert } from '../auth/FormAlert';
@@ -55,6 +55,8 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
   const [songTitle, setSongTitle] = useState('');
   const [songArtist, setSongArtist] = useState('');
   const [pollOptions, setPollOptions] = useState<string[] | null>(null);
+  const [poster, setPoster] = useState<Blob | null>(null);
+  const [checkingVideo, setCheckingVideo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -69,6 +71,7 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
     setSongTitle('');
     setSongArtist('');
     setPollOptions(null);
+    setPoster(null);
     setError(null);
     requestAnimationFrame(() => textRef.current?.focus());
   }, [open]);
@@ -83,7 +86,7 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
           ? 'song'
           : 'thought';
 
-  function pick(kind: 'image' | 'video' | 'audio', file: File | null) {
+  async function pick(kind: 'image' | 'video' | 'audio', file: File | null) {
     if (!file) return;
     const problem = fileProblem(kind, file);
     if (problem) {
@@ -92,6 +95,18 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
     }
     setError(null);
     setPollOptions(null);
+    setPoster(null);
+    if (kind === 'video') {
+      // Check length and size, and grab a poster frame, before it can be posted.
+      setCheckingVideo(true);
+      const check = await inspectVideo(file);
+      setCheckingVideo(false);
+      if (check.problem) {
+        setError(check.problem);
+        return;
+      }
+      setPoster(check.poster);
+    }
     setAttachment({ kind, file });
     if (kind === 'audio' && !songTitle) setSongTitle(file.name.replace(/\.mp3$/i, '').slice(0, 100));
   }
@@ -106,6 +121,7 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
 
   function removeAttachment() {
     setAttachment(null);
+    setPoster(null);
     setCover(null);
     setSongTitle('');
     setSongArtist('');
@@ -151,6 +167,7 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
         body: body.trim(),
         file: attachment?.file ?? null,
         cover,
+        poster: type === 'reel' ? poster : null,
         songTitle,
         songArtist,
         options: (pollOptions ?? []).map((option) => option.trim()),
@@ -165,7 +182,7 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
     }
   }
 
-  const canPost = !busy && (type !== 'thought' || body.trim().length > 0);
+  const canPost = !busy && !checkingVideo && (type !== 'thought' || body.trim().length > 0);
   const toolButton =
     'inline-flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-colors duration-state-change hover:bg-surface-secondary hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40 aria-pressed:bg-surface-secondary aria-pressed:text-on-surface';
 
@@ -294,6 +311,11 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
           </fieldset>
         )}
 
+        {checkingVideo && (
+          <p role="status" className="font-body text-body-sm text-on-surface-variant">
+            Checking your video…
+          </p>
+        )}
         <FormAlert message={error} />
 
         {/* Toolbar + counter */}
@@ -351,7 +373,7 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
             tabIndex={-1}
             aria-hidden="true"
             onChange={(event) => {
-              pick(kind, event.target.files?.[0] ?? null);
+              void pick(kind, event.target.files?.[0] ?? null);
               event.target.value = '';
             }}
           />

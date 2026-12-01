@@ -20,7 +20,7 @@ export function Sidebar({ open }: { open: boolean }) {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const activeFilter = pathname === '/' ? parseFeedFilter(params.get('tab')) : null;
+  const activeFilter = pathname.startsWith('/reels') ? 'reel' : pathname === '/' ? parseFeedFilter(params.get('tab')) : null;
 
   async function logOut() {
     await signOut();
@@ -37,7 +37,7 @@ export function Sidebar({ open }: { open: boolean }) {
         {SIDEBAR_ITEMS.map((item) => (
           <Link
             key={item.value}
-            to={item.value === 'all' ? '/' : `/?tab=${item.value}`}
+            to={item.value === 'all' ? '/' : item.value === 'reel' ? '/reels' : `/?tab=${item.value}`}
             aria-current={activeFilter === item.value ? 'page' : undefined}
             className="nav-item"
           >

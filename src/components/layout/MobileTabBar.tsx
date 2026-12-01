@@ -1,4 +1,4 @@
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useComposer } from '../../context/ComposerContext';
 import { useMessages } from '../../context/MessagesContext';
@@ -14,11 +14,9 @@ export function MobileTabBar() {
   const { openComposer } = useComposer();
   const { unread } = useMessages();
   const { pathname } = useLocation();
-  const [params] = useSearchParams();
-  const tab = params.get('tab');
 
-  const isHome = pathname === '/' && tab !== 'reel';
-  const isVideos = pathname === '/' && tab === 'reel';
+  const isHome = pathname === '/';
+  const isVideos = pathname.startsWith('/reels');
   const isMessages = pathname.startsWith('/messages');
   const isProfile = pathname === '/profile' || (Boolean(profile) && pathname === `/u/${profile?.handle}`);
   const current = (active: boolean) => (active ? ('page' as const) : undefined);
@@ -56,7 +54,7 @@ export function MobileTabBar() {
           </button>
         </li>
         <li>
-          <Link to="/?tab=reel" aria-label="Videos" aria-current={current(isVideos)} className={itemClass}>
+          <Link to="/reels" aria-label="Reels" aria-current={current(isVideos)} className={itemClass}>
             <Icon name="movie" className="text-[26px]" />
           </Link>
         </li>

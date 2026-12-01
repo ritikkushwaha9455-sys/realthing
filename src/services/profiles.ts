@@ -129,3 +129,26 @@ export async function searchProfiles(query: string, limit = 20): Promise<Profile
   if (error) throw error;
   return (data as ProfileRow[]).map(toSummary);
 }
+
+export type HandleStatus = 'available' | 'taken' | 'current' | 'reserved' | 'invalid';
+
+/** Live username check (same rules as the database). */
+export async function checkHandle(handle: string): Promise<HandleStatus> {
+  const { data, error } = await supabase.rpc('check_handle', { p_handle: handle });
+  if (error) throw error;
+  return data as HandleStatus;
+}
+
+/** Change your own username; returns the saved (lowercase) name. */
+export async function changeHandle(handle: string): Promise<string> {
+  const { data, error } = await supabase.rpc('change_handle', { p_handle: handle });
+  if (error) throw error;
+  return data as string;
+}
+
+/** An old username → the person's current one (for old profile links). */
+export async function resolveHandle(handle: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('resolve_handle', { p_handle: handle });
+  if (error) return null;
+  return (data as string | null) ?? null;
+}

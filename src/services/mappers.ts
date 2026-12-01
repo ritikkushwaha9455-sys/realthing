@@ -22,6 +22,7 @@ export interface PostRow {
   audio_path: string | null;
   song_title: string | null;
   song_artist: string | null;
+  poster_path?: string | null;
   like_count: number;
   comment_count: number;
   author: ProfileRow | null;
@@ -31,8 +32,9 @@ export interface PostRow {
 export const PROFILE_SUMMARY_COLUMNS = 'id, handle, display_name, avatar_url';
 export const PROFILE_COLUMNS = `${PROFILE_SUMMARY_COLUMNS}, bio, location, is_private, deactivated_at, created_at`;
 
+// "*" so new optional columns (like poster_path) appear automatically and never break older databases.
 export const POST_COLUMNS = `
-  id, type, body, created_at, media_path, audio_path, song_title, song_artist, like_count, comment_count,
+  *,
   author:profiles!posts_author_id_fkey ( ${PROFILE_SUMMARY_COLUMNS} ),
   poll_options ( id, position, label, vote_count )
 `;
@@ -87,8 +89,10 @@ export const toPost = (row: PostRow): Post => ({
   author: toSummary(row.author),
   mediaPath: row.media_path,
   audioPath: row.audio_path,
+  posterPath: row.poster_path ?? null,
   mediaUrl: null,
   audioUrl: null,
+  posterUrl: null,
   songTitle: row.song_title,
   songArtist: row.song_artist,
   likeCount: row.like_count,
@@ -104,6 +108,8 @@ export interface CommentRow {
   post_id: string;
   body: string;
   created_at: string;
+  parent_id?: string | null;
+  edited_at?: string | null;
   author: ProfileRow | null;
 }
 
@@ -113,6 +119,8 @@ export const toComment = (row: CommentRow): Comment => ({
   body: row.body,
   createdAt: row.created_at,
   author: toSummary(row.author),
+  parentId: row.parent_id ?? null,
+  editedAt: row.edited_at ?? null,
 });
 
 export interface NotificationRow {

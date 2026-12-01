@@ -11,7 +11,7 @@ export async function hydratePosts(rows: PostRow[], viewerId: string | null): Pr
   if (posts.length === 0) return posts;
 
   const ids = posts.map((post) => post.id);
-  const filePaths = posts.flatMap((post) => [post.mediaPath, post.audioPath]).filter((p): p is string => Boolean(p));
+  const filePaths = posts.flatMap((post) => [post.mediaPath, post.audioPath, post.posterPath]).filter((p): p is string => Boolean(p));
 
   const [signed, likes, saves, votes] = await Promise.all([
     signMediaPaths(filePaths),
@@ -28,6 +28,7 @@ export async function hydratePosts(rows: PostRow[], viewerId: string | null): Pr
     ...post,
     mediaUrl: post.mediaPath ? signed.get(post.mediaPath) ?? null : null,
     audioUrl: post.audioPath ? signed.get(post.audioPath) ?? null : null,
+    posterUrl: post.posterPath ? signed.get(post.posterPath) ?? null : null,
     liked: liked.has(post.id),
     bookmarked: saved.has(post.id),
     myVote: voted.get(post.id) ?? null,
@@ -103,6 +104,8 @@ export interface NewPost {
   body: string;
   file?: File | null;
   cover?: File | null;
+  /** Reels: a JPEG frame captured in the browser. */
+  poster?: Blob | null;
   songTitle?: string;
   songArtist?: string;
   options?: string[];
@@ -133,19 +136,36 @@ export async function createPost(input: NewPost): Promise<Post> {
     if (mediaPath) uploaded.push(mediaPath);
     if (audioPath) uploaded.push(audioPath);
 
-    const { data, error } = await supabase
+    // Reels: upload the poster frame captured in the browser (optional, best effort).
+    let posterPath: string | null = null;
+    if (type === 'reel' && input.poster) {
+      try {
+        posterPath = await uploadFile('image', userId, new File([input.poster], 'poster.jpg', { type: 'image/jpeg' }));
+        uploaded.push(posterPath);
+      } catch {
+        posterPath = null;
+      }
+    }
+
+    const row = {
+      author_id: userId,
+      type,
+      body,
+      media_path: mediaPath,
+      audio_path: audioPath,
+      song_title: type === 'song' ? input.songTitle?.trim() || null : null,
+      song_artist: type === 'song' ? input.songArtist?.trim() || null : null,
+    };
+    let { data, error } = await supabase
       .from('posts')
-      .insert({
-        author_id: userId,
-        type,
-        body,
-        media_path: mediaPath,
-        audio_path: audioPath,
-        song_title: type === 'song' ? input.songTitle?.trim() || null : null,
-        song_artist: type === 'song' ? input.songArtist?.trim() || null : null,
-      })
+      .insert(posterPath ? { ...row, poster_path: posterPath } : row)
       .select(POST_COLUMNS)
       .single();
+    if (error && posterPath && (error.code === 'PGRST204' || /poster_path/.test(error.message ?? ''))) {
+      // Database not upgraded yet: post the reel without its poster frame.
+      await removeFiles([posterPath]);
+      ({ data, error } = await supabase.from('posts').insert(row).select(POST_COLUMNS).single());
+    }
     if (error) throw error;
 
     const [post] = await hydratePosts([data as unknown as PostRow], userId);
@@ -159,7 +179,7 @@ export async function createPost(input: NewPost): Promise<Post> {
 export async function deletePost(post: Post) {
   const { error } = await supabase.from('posts').delete().eq('id', post.id);
   if (error) throw error;
-  await removeFiles([post.mediaPath, post.audioPath]);
+  await removeFiles([post.mediaPath, post.audioPath, post.posterPath]);
 }
 
 export async function votePoll(postId: string, optionId: string, userId: string) {

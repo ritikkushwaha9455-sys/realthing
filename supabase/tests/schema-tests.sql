@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (206 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (233 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -466,3 +466,57 @@ select pg_temp.check('photo: access removed for the recipient after unsend', (se
 select pg_temp.act('44444444-4444-4444-4444-444444444444');
 select pg_temp.check('photo: the sender can still see (and delete) their own file', (select count(*) from storage.objects where bucket_id = 'chat-media' and name like '%/p.jpg') = 1);
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- Usernames, comment replies/edits, reel posters
+-- ---------------------------------------------------------------------------
+set role authenticated;
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('username check: available', public.check_handle('alice.new') = 'available');
+select pg_temp.check('username check: current', public.check_handle('ALICE') = 'current');
+select pg_temp.check('username check: taken (case-insensitive)', public.check_handle('Dana') = 'taken');
+select pg_temp.check('username check: reserved', public.check_handle('admin') = 'reserved' and public.check_handle('realfeed_support') = 'reserved');
+select pg_temp.check('username check: invalid formats', public.check_handle('ab') = 'invalid' and public.check_handle('has space') = 'invalid' and public.check_handle('.dot') = 'invalid' and public.check_handle('dot.') = 'invalid' and public.check_handle('a..b') = 'invalid' and public.check_handle(repeat('a', 31)) = 'invalid' and public.check_handle('emoji😀') = 'invalid');
+select pg_temp.check('username check: 30 characters with . and _ is fine', public.check_handle('a.b_' || repeat('c', 26)) = 'available');
+select (select count(*) from public.posts where author_id = '11111111-1111-1111-1111-111111111111') as alice_posts \gset
+select pg_temp.check('change username: returns the lowercase name', public.change_handle('Alice.New') = 'alice.new');
+select pg_temp.check('change username: saved lowercase', (select handle from public.profiles where id = '11111111-1111-1111-1111-111111111111') = 'alice.new');
+select pg_temp.check('change username: posts stay with the same account', (select count(*) from public.posts p join public.profiles a on a.id = p.author_id where a.handle = 'alice.new') = :alice_posts);
+select pg_temp.check('change username: chats stay with the same account', (select count(*) from public.conversation_members where user_id = '11111111-1111-1111-1111-111111111111') >= 1);
+select pg_temp.check('old username link redirects', public.resolve_handle('alice') = 'alice.new' and public.resolve_handle('ALICE.NEW') = 'alice.new');
+select pg_temp.expect_error('change username: taken name refused', $$select public.change_handle('dana')$$);
+select pg_temp.expect_error('change username: reserved name refused', $$select public.change_handle('support')$$);
+select pg_temp.expect_error('change username: invalid name refused', $$select public.change_handle('no spaces please')$$);
+select pg_temp.expect_error('the rules also apply to direct API updates (reserved)', $$update public.profiles set handle = 'moderator' where id = '11111111-1111-1111-1111-111111111111'$$);
+select pg_temp.expect_error('the rules also apply to direct API updates (format)', $$update public.profiles set handle = 'Bad Name!' where id = '11111111-1111-1111-1111-111111111111'$$);
+select pg_temp.check('nobody can change someone else''s username', pg_temp.rows_affected($$update public.profiles set handle = 'hijacked' where id = '55555555-5555-5555-5555-555555555555'$$) = 0 and (select handle from public.profiles where id = '55555555-5555-5555-5555-555555555555') = 'dana');
+select pg_temp.expect_error('username history is not readable through the API', $$select * from public.handle_history$$);
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('a freed old username can be claimed by someone else', public.change_handle('alice') = 'alice');
+select pg_temp.check('…and then the name points to its new owner', public.resolve_handle('alice') = 'alice');
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select public.change_handle('alice.two'); select public.change_handle('alice.three'); select public.change_handle('alice.four'); select public.change_handle('alice.five');
+select pg_temp.expect_error('change username: a 6th change in one day is refused', $$select public.change_handle('alice.six')$$);
+reset role;
+update public.handle_changes set changed_at = now() - interval '2 days' where user_id = '11111111-1111-1111-1111-111111111111';
+set role anon;
+select pg_temp.act('');
+select pg_temp.check('logged-out visitors can follow old links too', public.resolve_handle('alice.new') = 'alice.five');
+select pg_temp.expect_error('logged-out visitors cannot change usernames', $$select public.change_handle('ghost')$$);
+reset role;
+
+-- comment replies + edits
+set role authenticated;
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select (select id from public.posts where author_id = '11111111-1111-1111-1111-111111111111' order by created_at limit 1) as apost \gset
+insert into public.comments (post_id, author_id, body) values (:'apost', '55555555-5555-5555-5555-555555555555', 'Top-level from Dana') returning id as c1 \gset
+insert into public.comments (post_id, author_id, body, parent_id) values (:'apost', '55555555-5555-5555-5555-555555555555', 'A reply', :'c1') returning id as c2 \gset
+select pg_temp.check('comment reply stored with its parent', (select parent_id from public.comments where id = :'c2') = :'c1');
+select pg_temp.expect_error('replies are one level deep', $$insert into public.comments (post_id, author_id, body, parent_id) values ('$$ || :'apost' || $$', '55555555-5555-5555-5555-555555555555', 'nested', '$$ || :'c2' || $$')$$);
+select public.edit_comment(:'c1', 'Top-level (edited)');
+select pg_temp.check('edit own comment (marked edited)', (select body = 'Top-level (edited)' and edited_at is not null from public.comments where id = :'c1'));
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.expect_error('cannot edit someone else''s comment', $$select public.edit_comment('$$ || :'c1' || $$', 'hijack')$$);
+reset role;
+select pg_temp.expect_error('poster frames only on reels', $$update public.posts set poster_path = 'x/p.jpg' where type = 'photo'$$);
+select pg_temp.check('reel can have a poster frame', pg_temp.rows_affected($$update public.posts set poster_path = media_path || '.jpg' where type = 'reel'$$) >= 0);

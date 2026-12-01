@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PostGrid } from '../components/posts/PostGrid';
 import { EditProfileModal } from '../components/profile/EditProfileModal';
 import { ProfileHeader } from '../components/profile/ProfileHeader';
@@ -12,7 +12,7 @@ import { usePageMeta } from '../hooks/usePageMeta';
 import { usePostList } from '../hooks/usePostList';
 import { formatCount, pluralize } from '../lib/format';
 import { fetchProfilePosts, fetchSavedPosts, type ProfileTab } from '../services/posts';
-import { fetchProfileByHandle, fetchProfileStats, type ProfileStats } from '../services/profiles';
+import { fetchProfileByHandle, resolveHandle, fetchProfileStats, type ProfileStats } from '../services/profiles';
 import { fetchFollowStatus } from '../services/social';
 import type { FollowStatus, Post, Profile } from '../types/models';
 
@@ -33,6 +33,7 @@ export function ProfilePage() {
   const query = useDebouncedValue((params.get('q') ?? '').trim(), 300);
 
   const [profile, setProfile] = useState<Profile | null>(null);
+  const navigate = useNavigate();
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [stats, setStats] = useState<ProfileStats | null>(null);
   const [followStatus, setFollowStatus] = useState<FollowStatus>('none');
@@ -56,8 +57,17 @@ export function ProfilePage() {
     let active = true;
     setState('loading');
     setTab('all');
-    fetchProfileByHandle(handle)
-      .then((found) => {
+    fetchProfileByHandle(handle.toLowerCase())
+      .then(async (found) => {
+        if (!active) return;
+        if (!found) {
+          // An old username (or different capitals): send people to the current profile.
+          const current = await resolveHandle(handle);
+          if (active && current && current !== handle) {
+            navigate(`/u/${current}`, { replace: true });
+            return;
+          }
+        }
         if (!active) return;
         setProfile(found);
         setState(found ? 'ready' : 'missing');
@@ -66,7 +76,7 @@ export function ProfilePage() {
     return () => {
       active = false;
     };
-  }, [handle, myProfile]);
+  }, [handle, myProfile, navigate]);
 
   const profileId = profile?.id ?? null;
 
