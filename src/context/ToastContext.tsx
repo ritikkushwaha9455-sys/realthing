@@ -24,7 +24,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-lg z-[60] flex justify-center px-md"
+        className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center px-md lg:bottom-lg"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         {message && (

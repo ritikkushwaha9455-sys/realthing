@@ -212,7 +212,7 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
               <img src={filePreview} alt="Preview of your photo" className="max-h-64 w-full rounded-md border border-outline-variant object-cover" />
             )}
             {filePreview && type === 'reel' && (
-              <video src={filePreview} controls muted playsInline className="max-h-64 w-full rounded-md bg-primary object-contain" />
+              <video src={filePreview} controls muted playsInline className="max-h-64 w-full rounded-md bg-black object-contain" />
             )}
             {type === 'song' && file && (
               <p className="inline-flex items-center gap-xs font-body text-body-sm text-on-surface">

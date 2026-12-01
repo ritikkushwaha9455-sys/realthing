@@ -63,12 +63,14 @@ Sections 5–10 below are the same steps done by hand, if you prefer.
 | `/notifications` | *New, same style* | Activity list + follow requests (approve/decline) |
 | `/u/:handle` | *New, same style* | Anyone's profile, follow/requested/following, private lock |
 | `/post/:id` | *New, same style* | One post with replies (comments) |
+| `/explore` | *New, same style* | Search people and posts, suggestions, photo & reel grid |
 | `/guidelines` | *New, same style* | Community guidelines |
 | `/admin` | *New, same style* | Admin dashboard (admins only): numbers, members with last login, reports |
 
 Post types: thought, photo, reel (MP4/WebM), song (MP3 + optional cover), poll (2–4 options). Captions are optional for photos, reels and songs.
 The feed is newest-first by default (Settings → Chronological feed off = ranked "For you"), with a "↑ New posts" button when others post.
-Design: clean black & white (Threads-style); red is used only for likes and unread counts.
+Design: clean black & white (Threads-style) with light, dark and system themes (Settings → Appearance); red is used only for likes and unread counts. Icons: Lucide.
+Phones get an Instagram-style bottom menu (Home, Explore, Create, Videos, Profile). The site is installable as an app (manifest + service worker; Settings → Get the app), which is also the base for an APK via PWABuilder.
 Every post has a **Report** flag (spam, harassment, hate, nudity, violence, copyright, private information, other).
 
 ## 3. Project structure

@@ -66,7 +66,7 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
             <BrandLink />
           </div>
           <nav aria-label="Top navigation" className="hidden items-center gap-md xl:flex">
-            <NavLink to="/" end className="font-label text-label-lg text-on-surface transition-colors duration-state-change hover:text-accent">
+            <NavLink to="/explore" className="font-body text-body-md text-on-surface-variant transition-colors duration-state-change hover:text-on-surface aria-[current=page]:font-label aria-[current=page]:text-on-surface">
               Explore
             </NavLink>
             <Link to="/?tab=photo" className="font-body text-body-md text-on-surface-variant transition-colors duration-state-change hover:text-on-surface">

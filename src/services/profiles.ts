@@ -115,3 +115,17 @@ export async function fetchSuggestions(excludeIds: string[], limit = 3): Promise
   if (error) throw error;
   return (data as ProfileRow[]).map(toSummary);
 }
+
+/** People search by name or @handle (special characters are stripped so the query stays safe). */
+export async function searchProfiles(query: string, limit = 20): Promise<ProfileSummary[]> {
+  const term = query.replace(/^@+/, '').replace(/[^\p{L}\p{N}\s._-]/gu, '').trim().slice(0, 40);
+  if (!term) return [];
+  const { data, error } = await supabase
+    .from('profiles')
+    .select(PROFILE_SUMMARY_COLUMNS)
+    .or(`handle.ilike.%${term}%,display_name.ilike.%${term}%`)
+    .order('handle')
+    .limit(limit);
+  if (error) throw error;
+  return (data as ProfileRow[]).map(toSummary);
+}

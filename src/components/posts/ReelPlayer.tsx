@@ -38,14 +38,14 @@ export function ReelPlayer({ src, label }: { src: string; label: string }) {
 
   if (failed) {
     return (
-      <div className="mx-md flex h-60 items-center justify-center rounded-md bg-primary px-md text-center font-body text-body-sm text-on-primary">
+      <div className="mx-md flex h-60 items-center justify-center rounded-md bg-black px-md text-center font-body text-body-sm text-white">
         This reel can’t play right now. Refresh the page to try again.
       </div>
     );
   }
 
   return (
-    <div className="relative mx-md overflow-hidden rounded-md bg-primary">
+    <div className="relative mx-md overflow-hidden rounded-md bg-black">
       <video
         ref={videoRef}
         // "#t=0.1" makes browsers draw the first frame as a preview instead of a black box.
@@ -62,12 +62,12 @@ export function ReelPlayer({ src, label }: { src: string; label: string }) {
         className="h-60 w-full cursor-pointer object-cover"
         aria-label={label}
       />
-      <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-sm bg-primary/80 p-sm text-on-primary">
+      <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-sm bg-black/70 p-sm text-white">
         <button
           type="button"
           onClick={togglePlay}
           aria-label={playing ? `Pause ${label}` : `Play ${label}`}
-          className="inline-flex items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface"
+          className="inline-flex items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <Icon name={playing ? 'pause' : 'play_arrow'} className="text-[20px]" />
           <span className="font-label text-label-sm tabular-nums">{formatDuration(time)}</span>
@@ -88,10 +88,10 @@ export function ReelPlayer({ src, label }: { src: string; label: string }) {
           className="media-range media-range-light min-w-0 flex-1"
         />
         <div className="flex items-center gap-xs">
-          <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface">
+          <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
             <Icon name={muted ? 'volume_off' : 'volume_up'} className="text-[18px]" />
           </button>
-          <button type="button" onClick={fullscreen} aria-label="Full screen" className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface">
+          <button type="button" onClick={fullscreen} aria-label="Full screen" className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
             <Icon name="fullscreen" className="text-[18px]" />
           </button>
         </div>

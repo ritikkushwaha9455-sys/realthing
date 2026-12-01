@@ -1,6 +1,8 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FormAlert } from '../components/auth/FormAlert';
+import { AppearanceCard } from '../components/settings/AppearanceCard';
+import { InstallAppCard } from '../components/settings/InstallAppCard';
 import { Avatar } from '../components/ui/Avatar';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Icon } from '../components/ui/Icon';
@@ -220,6 +222,8 @@ export function SettingsPage() {
         </form>
       </section>
 
+      <AppearanceCard />
+
       <section aria-labelledby="privacy-heading" className="card-section">
         <h2 id="privacy-heading" className="font-title text-title-lg text-on-surface">
           Feed &amp; privacy
@@ -270,6 +274,8 @@ export function SettingsPage() {
           />
         </div>
       </section>
+
+      <InstallAppCard />
 
       <section aria-labelledby="pause-heading" className="card flex flex-wrap items-center justify-between gap-md p-lg md:p-xl">
         <div>

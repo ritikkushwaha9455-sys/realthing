@@ -7,9 +7,15 @@ import { ScrollToTop } from './components/layout/ScrollToTop';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
+import { initPwa } from './lib/pwa';
 import { isSupabaseConfigured } from './lib/supabase';
+import { applyTheme, watchSystemTheme } from './lib/theme';
 import { ConfigMissing } from './pages/ConfigMissing';
 import './index.css';
+
+applyTheme();
+watchSystemTheme();
+initPwa();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

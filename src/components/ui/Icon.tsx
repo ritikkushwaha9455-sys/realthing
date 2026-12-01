@@ -1,14 +1,110 @@
+import {
+  ArrowLeft, ArrowRight, ArrowUp, Asterisk, Bell, Bookmark, CalendarDays, Check, ChevronRight, CircleAlert,
+  CircleUserRound, Clapperboard, Clock, Cloud, CloudOff, Compass, Download, Eye, EyeOff, FileText, Flag, Heart,
+  House, Images, KeyRound, LayoutDashboard, Leaf, ListChecks, LoaderCircle, Lock, LogIn, LogOut, Mail, MapPin,
+  Maximize, Menu, MessageCircle, Monitor, Moon, MousePointerClick, Music2, Pause, Pencil, Play, Plus, RefreshCw,
+  Search, SearchX, Send, Settings, ShieldCheck, Smartphone, SquarePen, SquarePlus, Sun, Trash2, TriangleAlert,
+  UserCheck, UserPlus, UserRound, UserSearch, UserX, Users, Vote, Volume2, VolumeX, X,
+  type LucideIcon,
+} from 'lucide-react';
+
+/** Icon names used across the app → Lucide icons (consistent 1.9px stroke, crisp SVG, no web font). */
+const ICONS: Record<string, LucideIcon> = {
+  account_circle: CircleUserRound,
+  add: Plus,
+  ads_click: MousePointerClick,
+  arrow_back: ArrowLeft,
+  arrow_forward: ArrowRight,
+  arrow_upward: ArrowUp,
+  article: FileText,
+  asterisk: Asterisk,
+  badge: UserCheck,
+  ballot: ListChecks,
+  bookmark: Bookmark,
+  calendar_today: CalendarDays,
+  chat_bubble_outline: MessageCircle,
+  check: Check,
+  chevron_right: ChevronRight,
+  close: X,
+  cloud: Cloud,
+  cloud_off: CloudOff,
+  create: SquarePlus,
+  dark_mode: Moon,
+  dashboard: LayoutDashboard,
+  delete: Trash2,
+  description: FileText,
+  devices: Monitor,
+  diversity_3: Users,
+  download: Download,
+  eco: Leaf,
+  edit: Pencil,
+  edit_note: SquarePen,
+  error: CircleAlert,
+  explore: Search,
+  explore_off: Compass,
+  favorite: Heart,
+  flag: Flag,
+  fullscreen: Maximize,
+  group: Users,
+  home: House,
+  how_to_reg: UserCheck,
+  how_to_vote: Vote,
+  ios_share: Send,
+  key: KeyRound,
+  light_mode: Sun,
+  location_on: MapPin,
+  lock: Lock,
+  login: LogIn,
+  logout: LogOut,
+  mail: Mail,
+  menu: Menu,
+  movie: Clapperboard,
+  music_note: Music2,
+  notifications: Bell,
+  pause: Pause,
+  person: UserRound,
+  person_add: UserPlus,
+  person_off: UserX,
+  person_search: UserSearch,
+  photo_library: Images,
+  play_arrow: Play,
+  progress_activity: LoaderCircle,
+  refresh: RefreshCw,
+  schedule: Clock,
+  search: Search,
+  search_off: SearchX,
+  settings: Settings,
+  settings_alert: TriangleAlert,
+  shield_person: ShieldCheck,
+  smartphone: Smartphone,
+  verified_user: ShieldCheck,
+  visibility: Eye,
+  visibility_off: EyeOff,
+  volume_off: VolumeX,
+  volume_up: Volume2,
+};
+
 interface IconProps {
   name: string;
+  /** Size comes from the font size, e.g. "text-[18px]". */
   className?: string;
   filled?: boolean;
 }
 
-/** Material Symbols icon. Always decorative: give the surrounding control a label. */
+/** Decorative icon: always give the surrounding button or link a label. */
 export function Icon({ name, className = '', filled = false }: IconProps) {
+  const Component = ICONS[name] ?? CircleAlert;
+  if (import.meta.env.DEV && !ICONS[name]) console.warn(`Unknown icon "${name}"`);
   return (
-    <span className={`material-symbols-outlined ${filled ? 'icon-filled' : ''} ${className}`} aria-hidden="true">
-      {name}
-    </span>
+    <Component
+      size="1em"
+      strokeWidth={1.9}
+      fill={filled ? 'currentColor' : 'none'}
+      aria-hidden="true"
+      focusable="false"
+      className={`inline-block shrink-0 align-middle ${className}`}
+    />
   );
 }
+
+export const ICON_NAMES = Object.keys(ICONS);

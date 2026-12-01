@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { AdminPage } from './pages/AdminPage';
+import { ExplorePage } from './pages/ExplorePage';
 import { RequireAuth } from './components/layout/RequireAuth';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { GuidelinesPage } from './pages/GuidelinesPage';
@@ -24,6 +25,7 @@ export function App() {
 
       <Route element={<AppLayout />}>
         <Route index element={<HomePage />} />
+        <Route path="/explore" element={<ExplorePage />} />
         <Route path="/u/:handle" element={<ProfilePage />} />
         <Route path="/post/:postId" element={<PostPage />} />
         <Route path="/guidelines" element={<GuidelinesPage />} />

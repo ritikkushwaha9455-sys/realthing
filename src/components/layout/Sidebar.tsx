@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useComposer } from '../../context/ComposerContext';
 import { useNotifications } from '../../context/NotificationsContext';
 import { FEED_FILTERS, parseFeedFilter } from '../../lib/feed-filters';
+import { useInstallApp } from '../../lib/pwa';
 
 // The sidebar lists feeds in the order of the Stitch design (tabs use a different order).
 const SIDEBAR_ORDER = ['all', 'following', 'reel', 'photo', 'thought', 'song'];
@@ -13,6 +14,7 @@ export function Sidebar({ open }: { open: boolean }) {
   const { user, isAdmin, signOut } = useAuth();
   const { unreadCount } = useNotifications();
   const { openComposer } = useComposer();
+  const { canInstall, install } = useInstallApp();
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -87,6 +89,13 @@ export function Sidebar({ open }: { open: boolean }) {
           </>
         )}
       </nav>
+
+      {canInstall && (
+        <button type="button" onClick={() => void install()} className="btn-secondary w-full">
+          <Icon name="download" className="text-[18px]" />
+          Install app
+        </button>
+      )}
 
       <button type="button" onClick={openComposer} className="btn-primary w-full">
         <Icon name="add" className="text-[18px]" />
