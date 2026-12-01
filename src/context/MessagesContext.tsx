@@ -1,12 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
-import { listConversations, type MessageRow } from '../services/messages';
+import { ackDelivered, isChatNotSetUp, listConversations, type MessageRow } from '../services/messages';
 import type { ConversationSummary } from '../types/models';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
 
+export interface ReceiptRow {
+  conversation_id: string;
+  user_id: string;
+  delivered_up_to: string | null;
+  seen_up_to: string | null;
+}
 type MessageListener = (event: 'INSERT' | 'UPDATE', row: MessageRow) => void;
-type MemberListener = (row: { conversation_id: string; user_id: string; last_read_at: string; muted: boolean }) => void;
+type ReceiptListener = (row: ReceiptRow) => void;
+type HiddenListener = (row: { message_id: string; user_id: string }) => void;
 
 interface MessagesContextValue {
   conversations: ConversationSummary[];
@@ -16,12 +23,13 @@ interface MessagesContextValue {
   live: boolean;
   refresh: () => void;
   onMessage: (listener: MessageListener) => () => void;
-  onMember: (listener: MemberListener) => () => void;
+  onReceipt: (listener: ReceiptListener) => () => void;
+  onHidden: (listener: HiddenListener) => () => void;
 }
 
 const MessagesContext = createContext<MessagesContextValue | null>(null);
 
-/** Inbox data, the unread badge and one live connection shared by the whole app. */
+/** Inbox data, the unread badge, "Delivered" acknowledgements and one live connection for the whole app. */
 export function MessagesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -30,11 +38,21 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<MessagesContextValue['status']>('idle');
   const [live, setLive] = useState(false);
   const messageListeners = useRef(new Set<MessageListener>());
-  const memberListeners = useRef(new Set<MemberListener>());
+  const receiptListeners = useRef(new Set<ReceiptListener>());
+  const hiddenListeners = useRef(new Set<HiddenListener>());
   const toasted = useRef(new Set<string>());
+  const delivered = useRef(new Map<string, string>());
   const refreshTimer = useRef<number>();
   const conversationsRef = useRef(conversations);
   conversationsRef.current = conversations;
+
+  /** This device has the messages up to `at`: tell the sender ("Delivered"), once per new position. */
+  const acknowledge = useCallback((conversationId: string, at: string) => {
+    const previous = delivered.current.get(conversationId);
+    if (previous && Date.parse(previous) >= Date.parse(at)) return;
+    delivered.current.set(conversationId, at);
+    ackDelivered(conversationId, at).catch(() => delivered.current.delete(conversationId));
+  }, []);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -42,12 +60,12 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
       const list = await listConversations();
       setConversations(list);
       setStatus('ready');
+      // The newest messages have reached this device.
+      for (const item of list) if (item.lastSenderId && item.lastSenderId !== userId) acknowledge(item.id, item.lastAt);
     } catch (error) {
-      const code = (error as { code?: string }).code;
-      // PGRST202 / 42883: the messages SQL hasn't been run on this project yet.
-      setStatus(code === 'PGRST202' || code === '42883' || code === '42P01' ? 'unavailable' : 'error');
+      setStatus(isChatNotSetUp(error) ? 'unavailable' : 'error');
     }
-  }, [userId]);
+  }, [userId, acknowledge]);
 
   const refresh = useCallback(() => {
     window.clearTimeout(refreshTimer.current);
@@ -56,6 +74,7 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setConversations([]);
+    delivered.current.clear();
     if (!userId) {
       setStatus('idle');
       return;
@@ -75,25 +94,32 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
         const event = payload.eventType === 'INSERT' ? 'INSERT' : 'UPDATE';
         messageListeners.current.forEach((listener) => listener(event, row));
         refresh();
-        if (event === 'INSERT' && row.sender_id !== userId && !toasted.current.has(row.id)) {
-          toasted.current.add(row.id);
-          const viewing = window.location.pathname === `/messages/${row.conversation_id}` && document.visibilityState === 'visible';
-          const summary = conversationsRef.current.find((item) => item.id === row.conversation_id);
-          if (!viewing && !summary?.muted) toast(summary ? `New message from ${summary.other.displayName}` : 'New message');
+        if (event === 'INSERT' && row.sender_id !== userId) {
+          acknowledge(row.conversation_id, row.created_at);
+          if (!toasted.current.has(row.id)) {
+            toasted.current.add(row.id);
+            const viewing = window.location.pathname === `/messages/${row.conversation_id}` && document.visibilityState === 'visible';
+            const summary = conversationsRef.current.find((item) => item.id === row.conversation_id);
+            if (!viewing && !summary?.muted) toast(summary ? `New message from ${summary.other.displayName}` : 'New message');
+          }
         }
       })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members' }, (payload) => {
-        const row = payload.new as Parameters<MemberListener>[0];
-        if (!row?.conversation_id) return;
-        memberListeners.current.forEach((listener) => listener(row));
-        if (row.user_id === userId) refresh();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'read_receipts' }, (payload) => {
+        const row = payload.new as ReceiptRow;
+        if (row?.conversation_id) receiptListeners.current.forEach((listener) => listener(row));
       })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_hidden' }, (payload) => {
+        const row = payload.new as { message_id: string; user_id: string };
+        if (row?.message_id) hiddenListeners.current.forEach((listener) => listener(row));
+        refresh();
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members' }, () => refresh())
       .subscribe((state) => setLive(state === 'SUBSCRIBED'));
     return () => {
       setLive(false);
       void supabase.removeChannel(channel);
     };
-  }, [userId, refresh, toast]);
+  }, [userId, refresh, toast, acknowledge]);
 
   // Safety net: refresh when the tab comes back, and poll while the live connection is down.
   useEffect(() => {
@@ -107,6 +133,13 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
     };
   }, [userId, live, refresh]);
 
+  const subscribe = <T,>(set: Set<T>) => (listener: T) => {
+    set.add(listener);
+    return () => {
+      set.delete(listener);
+    };
+  };
+
   const value = useMemo<MessagesContextValue>(
     () => ({
       conversations,
@@ -114,14 +147,9 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
       unread: conversations.reduce((sum, item) => sum + (item.muted ? 0 : item.unread), 0),
       live,
       refresh,
-      onMessage: (listener) => {
-        messageListeners.current.add(listener);
-        return () => messageListeners.current.delete(listener);
-      },
-      onMember: (listener) => {
-        memberListeners.current.add(listener);
-        return () => memberListeners.current.delete(listener);
-      },
+      onMessage: subscribe(messageListeners.current),
+      onReceipt: subscribe(receiptListeners.current),
+      onHidden: subscribe(hiddenListeners.current),
     }),
     [conversations, status, live, refresh],
   );

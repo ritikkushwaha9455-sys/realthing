@@ -103,9 +103,12 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
         <div className="flex items-center gap-sm">
           {user ? (
             <>
-              <Link to="/messages" className="chip-btn" aria-label={`Messages${unreadMessages ? `, ${unreadMessages} unread` : ''}`}>
+              <Link to="/explore" className="chip-btn lg:hidden" aria-label="Search">
+                <Icon name="search" className="text-[18px]" />
+              </Link>
+              <Link to="/messages" className="chip-btn hidden lg:inline-flex" aria-label={`Messages${unreadMessages ? `, ${unreadMessages} unread` : ''}`}>
                 <Icon name="messages" className="text-[18px]" />
-                <span className="hidden md:inline">Messages</span>
+                <span>Messages</span>
                 {unreadMessages > 0 && <span className="badge-count">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
               </Link>
               <Link to="/notifications" className="chip-btn" aria-label={`Activity${unreadCount ? `, ${unreadCount} new` : ''}`}>

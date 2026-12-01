@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useMessages } from '../../context/MessagesContext';
 import { useToast } from '../../context/ToastContext';
-import { errorMessage } from '../../lib/errors';
-import { startConversation } from '../../services/messages';
+import { chatError, startConversation } from '../../services/messages';
 import { Icon } from '../ui/Icon';
 
 /** "Message" on someone's profile: opens your chat with them (or tells you why you can't). */
@@ -26,7 +25,7 @@ export function MessageButton({ userId, name }: { userId: string; name: string }
       refresh();
       navigate(`/messages/${id}`);
     } catch (failure) {
-      toast(errorMessage(failure, `You can’t message ${name} right now.`));
+      toast(chatError(failure, `You can’t message ${name} right now.`));
     } finally {
       setBusy(false);
     }

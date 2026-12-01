@@ -108,7 +108,14 @@ export interface ChatMessage {
   createdAt: string;
   editedAt: string | null;
   deletedAt: string | null;
+  replyToId: string | null;
   /** Only for messages this device is sending. */
   status?: 'sending' | 'failed';
   localFile?: File | null;
+}
+
+/** What the other person's app has confirmed: received (Delivered) and opened (Seen). */
+export interface ChatReceipt {
+  deliveredUpTo: string | null;
+  seenUpTo: string | null;
 }

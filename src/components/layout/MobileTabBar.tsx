@@ -1,23 +1,25 @@
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useComposer } from '../../context/ComposerContext';
+import { useMessages } from '../../context/MessagesContext';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 
 const itemClass =
   'flex h-full w-full items-center justify-center rounded-md text-on-surface-variant transition-colors duration-state-change hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary aria-[current=page]:text-on-surface';
 
-/** Instagram-style bottom navigation on phones and tablets: Home, Explore, Create, Videos, Profile. */
+/** Bottom navigation on phones and tablets: Home, Messages, Create, Videos, Profile. (Search lives in the top header.) */
 export function MobileTabBar() {
   const { user, profile } = useAuth();
   const { openComposer } = useComposer();
+  const { unread } = useMessages();
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const tab = params.get('tab');
 
   const isHome = pathname === '/' && tab !== 'reel';
   const isVideos = pathname === '/' && tab === 'reel';
-  const isExplore = pathname.startsWith('/explore');
+  const isMessages = pathname.startsWith('/messages');
   const isProfile = pathname === '/profile' || (Boolean(profile) && pathname === `/u/${profile?.handle}`);
   const current = (active: boolean) => (active ? ('page' as const) : undefined);
 
@@ -34,8 +36,18 @@ export function MobileTabBar() {
           </Link>
         </li>
         <li>
-          <Link to="/explore" aria-label="Explore" aria-current={current(isExplore)} className={itemClass}>
-            <Icon name="explore" className="text-[26px]" />
+          <Link
+            to={user ? '/messages' : '/login'}
+            aria-label={unread ? `Messages, ${unread} unread` : 'Messages'}
+            aria-current={current(isMessages)}
+            className={`${itemClass} relative`}
+          >
+            <Icon name="messages" className="text-[26px]" />
+            {unread > 0 && (
+              <span className="badge-count absolute left-1/2 top-1.5 ml-1" aria-hidden="true">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
           </Link>
         </li>
         <li>

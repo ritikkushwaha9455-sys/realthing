@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (173 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (206 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -310,7 +310,7 @@ select pg_temp.check('chat: recipient sees it with 1 unread', (select unread fro
 select pg_temp.check('chat: inbox shows the other person and last message', exists (select 1 from public.list_conversations() where other_handle = 'alice' and last_body = 'Hi Dana'));
 select public.mark_conversation_read(:'conv');
 select pg_temp.check('chat: reading clears the unread count', public.unread_message_total() = 0);
-select pg_temp.check('chat: members can see each other''s read time ("Seen")', (select count(*) from public.conversation_members where conversation_id = :'conv') = 2);
+select pg_temp.check('chat: Seen is shared through receipts (not the private read position)', (select count(*) from public.read_receipts where conversation_id = :'conv') = 1 and (select count(*) from public.conversation_members where conversation_id = :'conv') = 1);
 select pg_temp.expect_error('chat: cannot edit someone else''s message', $$select public.edit_message('$$ || :'m1' || $$', 'changed')$$);
 select pg_temp.expect_error('chat: cannot delete someone else''s message', $$select public.delete_message('$$ || :'m1' || $$')$$);
 select public.send_message(:'conv', 'bbbbbbbb-0000-4000-8000-00000000c002', 'Hey Alice!');
@@ -372,6 +372,97 @@ select pg_temp.act('44444444-4444-4444-4444-444444444444');
 select pg_temp.check('photos: outsiders cannot see chat photos', (select count(*) from storage.objects where bucket_id = 'chat-media') = 0);
 select pg_temp.expect_error('photos: outsiders cannot upload into the chat', $$insert into storage.objects (bucket_id, name) values ('chat-media', '$$ || :'conv' || $$/44444444-4444-4444-4444-444444444444/c.jpg')$$);
 select pg_temp.act('55555555-5555-5555-5555-555555555555');
-select pg_temp.check('photos: the other member can see them', (select count(*) from storage.objects where bucket_id = 'chat-media') = 1);
+select pg_temp.check('photos: a file not sent in any message stays private to its uploader', (select count(*) from storage.objects where bucket_id = 'chat-media') = 0);
 reset role;
 select pg_temp.check('chat-media bucket is private', (select not public from storage.buckets where id = 'chat-media'));
+
+-- ---------------------------------------------------------------------------
+-- Messages v2: receipts, replies, edit window, unsend, delete for me, reports
+-- ---------------------------------------------------------------------------
+set role authenticated;
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select public.start_conversation('55555555-5555-5555-5555-555555555555') as conv2 \gset
+select (public.send_message(:'conv2', 'eeeeeeee-0000-4000-8000-000000000001', 'First from x00')).id as x1 \gset
+select (public.send_message(:'conv2', 'eeeeeeee-0000-4000-8000-000000000002', 'Replying to myself', null, :'x1')).id as x2 \gset
+select pg_temp.check('reply: stored with the original message id', (select reply_to_id from public.messages where id = :'x2') = :'x1');
+select pg_temp.expect_error('reply: cannot point at a message from another chat', $$select public.send_message('$$ || :'conv2' || $$', gen_random_uuid(), 'x', null, '$$ || :'m1' || $$')$$);
+select pg_temp.check('sent: a stored message has updated_at', (select updated_at is not null from public.messages where id = :'x1'));
+
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select public.ack_delivered(:'conv2', now());
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('delivered: sender sees the recipient received it (not yet seen)', (select delivered_up_to is not null and seen_up_to is null from public.read_receipts where conversation_id = :'conv2' and user_id = '55555555-5555-5555-5555-555555555555'));
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select public.mark_conversation_read(:'conv2');
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('seen: after the recipient opens the chat', (select seen_up_to >= (select max(created_at) from public.messages where id in (:'x1', :'x2')) from public.read_receipts where conversation_id = :'conv2' and user_id = '55555555-5555-5555-5555-555555555555'));
+select pg_temp.check('privacy: the other person''s read position / mute are not readable', (select count(*) from public.conversation_members where conversation_id = :'conv2' and user_id = '55555555-5555-5555-5555-555555555555') = 0);
+select pg_temp.expect_error('receipts cannot be forged (insert)', $$insert into public.read_receipts (conversation_id, user_id, seen_up_to) values ('$$ || :'conv2' || $$', ''55555555-5555-5555-5555-555555555555'', now())$$);
+select pg_temp.expect_error('receipts cannot be changed directly (update)', $$update public.read_receipts set seen_up_to = now()$$);
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('outsiders cannot see receipts', (select count(*) from public.read_receipts where conversation_id = :'conv2') = 0);
+select pg_temp.expect_error('outsiders cannot mark the chat read', $$select public.mark_conversation_read('$$ || :'conv2' || $$')$$);
+select pg_temp.expect_error('outsiders cannot confirm delivery', $$select public.ack_delivered('$$ || :'conv2' || $$', now())$$);
+
+-- read receipts switched off
+reset role;
+update public.user_settings set read_receipts = false where user_id = '55555555-5555-5555-5555-555555555555';
+set role authenticated;
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select (public.send_message(:'conv2', 'eeeeeeee-0000-4000-8000-000000000003', 'Are you there?')).id as x4 \gset
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select public.mark_conversation_read(:'conv2');
+select pg_temp.check('receipts off: unread still clears for the reader', (select unread from public.list_conversations() where conversation_id = :'conv2') = 0);
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('receipts off: "Seen" does not move forward', (select seen_up_to < (select created_at from public.messages where id = :'x4') from public.read_receipts where conversation_id = :'conv2' and user_id = '55555555-5555-5555-5555-555555555555'));
+select pg_temp.check('receipts off: "Delivered" still works', (select delivered_up_to >= (select created_at from public.messages where id = :'x4') from public.read_receipts where conversation_id = :'conv2' and user_id = '55555555-5555-5555-5555-555555555555'));
+
+-- edit window
+select pg_temp.check('edit: allowed within 15 minutes', (select edited_at is not null from public.edit_message(:'x1', 'First (edited)')));
+reset role;
+update public.messages set created_at = now() - interval '16 minutes' where id = :'x2';
+set role authenticated;
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.expect_error('edit: refused after 15 minutes', $$select public.edit_message('$$ || :'x2' || $$', 'too late')$$);
+
+-- unsend
+select pg_temp.check('unsend: text wiped and marked unsent', (select deleted_at is not null and body = '' and image_path is null from public.unsend_message(:'x1')));
+select pg_temp.expect_error('unsend: unsent messages cannot be edited', $$select public.edit_message('$$ || :'x1' || $$', 'back?')$$);
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('unsend: the recipient gets no content through the API', (select body = '' and deleted_at is not null from public.messages where id = :'x1'));
+select pg_temp.expect_error('unsend: only the sender can unsend', $$select public.unsend_message('$$ || :'x4' || $$')$$);
+
+-- delete for me
+select public.hide_message(:'x2');
+select pg_temp.check('delete for me: gone from my view', (select count(*) from public.messages where id = :'x2') = 0);
+select pg_temp.check('delete for me: skipped in my inbox preview', (select last_body from public.list_conversations() where conversation_id = :'conv2') = 'Are you there?');
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('delete for me: the other person still has it', (select count(*) from public.messages where id = :'x2') = 1);
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.expect_error('delete for me: outsiders cannot hide messages', $$select public.hide_message('$$ || :'x2' || $$')$$);
+
+-- reports
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select public.report_message(:'x4', 'spam');
+select public.report_message(:'x4', 'spam');
+select pg_temp.check('report: saved once even if sent twice', (select count(*) from public.message_reports where message_id = :'x4') = 1);
+select pg_temp.expect_error('report: reason must be one of the list', $$select public.report_message('$$ || :'x4' || $$', 'nonsense')$$);
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.expect_error('report: outsiders cannot report', $$select public.report_message('$$ || :'x4' || $$', 'spam')$$);
+select pg_temp.check('report: moderators (admins) can read reports', (select count(*) from public.message_reports) = 1);
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('report: the reported person cannot see who reported them', (select count(*) from public.message_reports) = 0);
+
+-- photo access follows the message
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+insert into storage.objects (bucket_id, name, owner) values ('chat-media', :'conv2' || '/44444444-4444-4444-4444-444444444444/p.jpg', '44444444-4444-4444-4444-444444444444');
+select (public.send_message(:'conv2', 'eeeeeeee-0000-4000-8000-000000000005', '', :'conv2' || '/44444444-4444-4444-4444-444444444444/p.jpg')).id as x5 \gset
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('photo: the recipient can open a sent photo', (select count(*) from storage.objects where bucket_id = 'chat-media' and name like '%/p.jpg') = 1);
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select public.unsend_message(:'x5');
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('photo: access removed for the recipient after unsend', (select count(*) from storage.objects where bucket_id = 'chat-media' and name like '%/p.jpg') = 0);
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('photo: the sender can still see (and delete) their own file', (select count(*) from storage.objects where bucket_id = 'chat-media' and name like '%/p.jpg') = 1);
+reset role;

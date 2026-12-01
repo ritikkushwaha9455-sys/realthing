@@ -333,12 +333,15 @@ Not tested here (needs your accounts): the real Supabase Management API and CLI,
 
 ## Messages (direct chat)
 
-Private one-to-one chat at **/messages** (sidebar → Messages, phone header → chat icon, or **Message** on a profile).
+Private one-to-one chat at **/messages** (desktop sidebar or header → Messages; phones → Messages in the bottom bar; or **Message** on a profile).
 
 - Inbox with search, last message, time, unread counts and muted chats; **New message** to find people.
-- Live delivery, edits, deletions and **Seen** through Supabase Realtime; **Typing…** through a realtime broadcast (nothing stored). If the live connection drops, the app checks every few seconds instead.
-- Photos (JPG, PNG, WebP, GIF up to 5 MB) in a private `chat-media` bucket, shown through short-lived signed links.
-- Edit, copy, delete for everyone; mute, block/unblock, delete conversation (for you only).
-- Settings → Messages: who can start a chat with you (Everyone / People I follow / Nobody). Enforced in the database, together with blocks, duplicate protection (client ids) and a rate limit (20 messages per 30 seconds).
-- Set up on an existing project: run `supabase/upgrade-messages.sql` once in the SQL Editor.
-- Not built yet: online status, replying to a specific message, "delete for me" of single messages, upload progress bars.
+- **Message status** under your latest message: Sending → **Sent** (the database stored it) → **Delivered** (the other person's app received it and confirmed) → **Seen** (they opened the chat while it was on screen). Failed sends show **Retry**; retries reuse the same client id, so nothing is duplicated.
+- **Read receipts** can be switched off (Settings → Messages). Then your "Seen" isn't shared; your unread counts still clear. Your private read position, mute and clear times are never readable by the other person.
+- **Reply** (quoted preview; tap it to jump to the original), **Copy**, **Edit** (your text messages, within 15 minutes, marked "Edited"), **Unsend** (removed for everyone, photo file deleted and access revoked; people may already have seen or copied it), **Delete for me** (hidden only for you), **Report** (goes to `message_reports` for moderators).
+- Phones: long-press a message for its menu. Desktop: hover and use the ⋯ button.
+- Live updates via Supabase Realtime (`messages`, `read_receipts`, `message_hidden`, your own `conversation_members` row); **Typing…** uses a realtime broadcast (nothing stored). If the live connection drops, the app checks every few seconds instead.
+- Photos (JPG, PNG, WebP, GIF up to 5 MB) in a private `chat-media` bucket, shown through short-lived signed links, readable only while the message is visible to you.
+- Database rules: only members read a chat, blocks and "who can message you" (Everyone / People I follow / Nobody) are enforced in SQL, 20 messages per 30 seconds.
+- Set up / upgrade an existing project: run `supabase/upgrade-messages.sql` in the SQL Editor (safe to run again; it upgrades older chat installs without touching existing messages).
+- Not built: online / last-active status, upload progress bars, a moderator screen for message reports (they're stored and readable by admins).

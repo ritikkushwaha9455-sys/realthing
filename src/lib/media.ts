@@ -1,3 +1,4 @@
+import { uuid } from './uuid';
 import { AVATAR_BUCKET, MEDIA_BUCKET, supabase } from './supabase';
 
 export type UploadKind = 'image' | 'video' | 'audio' | 'avatar' | 'chat';
@@ -43,7 +44,7 @@ export async function uploadFile(kind: UploadKind, userId: string, file: File): 
   const extension = kind === 'audio' ? 'mp3' : rule.types[file.type];
   const contentType = kind === 'audio' ? 'audio/mpeg' : file.type;
   const bucket = kind === 'avatar' ? AVATAR_BUCKET : MEDIA_BUCKET;
-  const path = `${userId}/${crypto.randomUUID()}.${extension}`;
+  const path = `${userId}/${uuid()}.${extension}`;
 
   const { error } = await supabase.storage
     .from(bucket)

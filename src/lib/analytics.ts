@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { uuid } from './uuid';
 
 // Privacy-friendly visit counting for the admin dashboard:
 // a random browser id (no name, no IP, no cookies), the page type, where the visit came from, and the device type.
@@ -14,12 +15,12 @@ function visitorId(): string {
   try {
     let id = localStorage.getItem(VISITOR_KEY);
     if (!id) {
-      id = crypto.randomUUID();
+      id = uuid();
       localStorage.setItem(VISITOR_KEY, id);
     }
     return id;
   } catch {
-    return crypto.randomUUID();
+    return uuid();
   }
 }
 

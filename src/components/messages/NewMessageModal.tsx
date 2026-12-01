@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useMessages } from '../../context/MessagesContext';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { errorMessage } from '../../lib/errors';
-import { startConversation } from '../../services/messages';
+import { chatError, startConversation } from '../../services/messages';
 import { searchProfiles } from '../../services/profiles';
 import type { ProfileSummary } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
@@ -57,7 +56,7 @@ export function NewMessageModal({ open, onClose }: { open: boolean; onClose: () 
       onClose();
       navigate(`/messages/${id}`);
     } catch (failure) {
-      setError(errorMessage(failure, 'That chat couldn’t be opened.'));
+      setError(chatError(failure, 'That chat couldn’t be opened.'));
     } finally {
       setBusyId(null);
     }

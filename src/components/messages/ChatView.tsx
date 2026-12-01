@@ -4,32 +4,40 @@ import { useAuth } from '../../context/AuthContext';
 import { useMessages } from '../../context/MessagesContext';
 import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../lib/errors';
-import { fileProblem, acceptFor } from '../../lib/media';
+import { acceptFor, fileProblem } from '../../lib/media';
 import { supabase } from '../../lib/supabase';
+import { uuid } from '../../lib/uuid';
 import {
+  EDIT_WINDOW_MINUTES,
   MESSAGE_LIMIT,
   blockUser,
+  chatError,
   clearConversation,
-  deleteMessage,
   editMessage,
+  fetchMessage,
   fetchMessages,
-  fetchOtherLastRead,
+  fetchReceipt,
+  hideMessage,
   markConversationRead,
   mergeMessage,
   sendMessage,
   setConversationMuted,
   signChatImages,
   unblockUser,
+  unsendMessage,
   uploadChatImage,
 } from '../../services/messages';
-import type { ChatMessage, ConversationSummary } from '../../types/models';
+import type { ChatMessage, ChatReceipt, ConversationSummary } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 import { EmojiPicker } from './EmojiPicker';
+import { MessageReportDialog } from './MessageReportDialog';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
+const LONG_PRESS_MS = 450;
+const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) || 0 : 0);
 
 function dayLabel(iso: string) {
   const date = new Date(iso);
@@ -41,6 +49,17 @@ function dayLabel(iso: string) {
   return date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
 }
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+const withinEditWindow = (message: ChatMessage) => Date.now() - time(message.createdAt) < EDIT_WINDOW_MINUTES * 60 * 1000;
+
+function snippet(message: ChatMessage | null | undefined) {
+  if (!message) return 'Original message unavailable';
+  if (message.deletedAt) return 'Message unsent';
+  if (message.body) return message.body.length > 90 ? `${message.body.slice(0, 90)}…` : message.body;
+  if (message.imagePath || message.imageUrl) return 'Photo';
+  return '';
+}
+
+type Confirm = null | { kind: 'unsend'; message: ChatMessage } | { kind: 'hide'; message: ChatMessage } | { kind: 'clear' } | { kind: 'block' };
 
 interface ChatViewProps {
   conversationId: string;
@@ -53,24 +72,30 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
   const me = user?.id ?? '';
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { live, refresh, onMessage, onMember } = useMessages();
+  const { live, refresh, onMessage, onReceipt, onHidden } = useMessages();
+  const other = summary?.other;
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [hasMore, setHasMore] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
-  const [otherLastRead, setOtherLastRead] = useState<string | null>(summary?.otherLastRead ?? null);
+  const [receipt, setReceipt] = useState<ChatReceipt>({ deliveredUpTo: null, seenUpTo: null });
+  const [replyCache, setReplyCache] = useState<Record<string, ChatMessage | null>>({});
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
   const [image, setImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [composerError, setComposerError] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [menuDown, setMenuDown] = useState(false);
   const [headerMenu, setHeaderMenu] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [viewer, setViewer] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<null | { kind: 'delete-message'; message: ChatMessage } | { kind: 'clear' } | { kind: 'block' }>(null);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [reporting, setReporting] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
   const [blockedByMe, setBlockedByMe] = useState(summary?.blockedByMe ?? false);
   const [muted, setMuted] = useState(summary?.muted ?? false);
 
@@ -82,9 +107,16 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
   const lastTypingSent = useRef(0);
   const typingChannel = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const readTimer = useRef<number>();
+  const pressTimer = useRef<number>();
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
 
-  const other = summary?.other;
+  useEffect(() => {
+    setBlockedByMe(summary?.blockedByMe ?? false);
+    setMuted(summary?.muted ?? false);
+  }, [summary?.blockedByMe, summary?.muted]);
 
+  // Close menus on outside click or Esc.
   useEffect(() => {
     if (!menuFor && !headerMenu) return;
     const close = () => {
@@ -105,45 +137,71 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
     };
   }, [menuFor, headerMenu]);
 
-  useEffect(() => {
-    setBlockedByMe(summary?.blockedByMe ?? false);
-    setMuted(summary?.muted ?? false);
-    if (summary?.otherLastRead) setOtherLastRead((current) => (current && Date.parse(current) > Date.parse(summary.otherLastRead!) ? current : summary.otherLastRead));
-  }, [summary?.blockedByMe, summary?.muted, summary?.otherLastRead]);
-
+  /**
+   * Mark as read only while this chat is actually on screen (tab visible and focused),
+   * and only up to the newest message that is displayed.
+   */
   const markRead = useCallback(() => {
     window.clearTimeout(readTimer.current);
     readTimer.current = window.setTimeout(() => {
-      if (document.visibilityState !== 'visible') return;
-      markConversationRead(conversationId).then(refresh).catch(() => undefined);
-    }, 400);
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      const newest = [...messagesRef.current].reverse().find((message) => !message.status);
+      if (!newest) return;
+      markConversationRead(conversationId, newest.createdAt).then(refresh).catch(() => undefined);
+    }, 500);
   }, [conversationId, refresh]);
 
-  // Load the latest page, the other person's "read up to" time, and mark as read.
+  useEffect(() => {
+    const onActive = () => markRead();
+    window.addEventListener('focus', onActive);
+    document.addEventListener('visibilitychange', onActive);
+    return () => {
+      window.removeEventListener('focus', onActive);
+      document.removeEventListener('visibilitychange', onActive);
+    };
+  }, [markRead]);
+
+  // Load the latest page.
   useEffect(() => {
     let active = true;
     setStatus('loading');
     setMessages([]);
     setEditing(null);
+    setReplyTo(null);
     setText('');
     setImage(null);
     stickToBottom.current = true;
-    Promise.all([fetchMessages(conversationId), fetchOtherLastRead(conversationId, me)])
-      .then(([page, lastRead]) => {
+    fetchMessages(conversationId)
+      .then((page) => {
         if (!active) return;
         setMessages(page.messages);
         setHasMore(page.hasMore);
-        setOtherLastRead(lastRead);
         setStatus('ready');
-        markRead();
       })
       .catch(() => active && setStatus('error'));
     return () => {
       active = false;
     };
-  }, [conversationId, me, markRead]);
+  }, [conversationId]);
 
-  // Live: new messages, edits and deletions for this conversation; "Seen" updates.
+  useEffect(() => {
+    if (status === 'ready') markRead();
+  }, [status, markRead]);
+
+  // The other person's Delivered / Seen position.
+  const otherId = other?.id;
+  useEffect(() => {
+    if (!otherId) return;
+    let active = true;
+    fetchReceipt(conversationId, otherId)
+      .then((next) => active && setReceipt(next))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [conversationId, otherId]);
+
+  // Live updates: new/edited/unsent messages, receipts, and messages hidden on another device.
   useEffect(
     () =>
       onMessage(async (_event, row) => {
@@ -159,29 +217,44 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
   );
   useEffect(
     () =>
-      onMember((row) => {
-        if (row.conversation_id === conversationId && row.user_id !== me) setOtherLastRead(row.last_read_at);
+      onReceipt((row) => {
+        if (row.conversation_id !== conversationId || row.user_id === me) return;
+        setReceipt({ deliveredUpTo: row.delivered_up_to, seenUpTo: row.seen_up_to });
       }),
-    [conversationId, me, onMember],
+    [conversationId, me, onReceipt],
+  );
+  useEffect(
+    () =>
+      onHidden((row) => {
+        if (row.user_id === me) setMessages((list) => list.filter((message) => message.id !== row.message_id));
+      }),
+    [me, onHidden],
   );
 
-  // Safety net while realtime is down: check for new messages every few seconds.
+  // Safety net while realtime is down.
   useEffect(() => {
     if (live || status !== 'ready') return;
     const timer = window.setInterval(async () => {
       if (document.visibilityState !== 'visible') return;
       try {
-        const [page, lastRead] = await Promise.all([fetchMessages(conversationId), fetchOtherLastRead(conversationId, me)]);
-        setMessages((list) => page.messages.reduce((acc, message) => mergeMessage(acc, message), list));
-        setOtherLastRead(lastRead);
+        const page = await fetchMessages(conversationId);
+        setMessages((list) => {
+          const confirmedIds = new Set(page.messages.map((message) => message.id));
+          const oldest = page.messages[0];
+          // Drop confirmed messages that disappeared (hidden elsewhere) within the refreshed window.
+          const kept = list.filter((message) => message.status || confirmedIds.has(message.id) || (oldest && time(message.createdAt) < time(oldest.createdAt)));
+          return page.messages.reduce((acc, message) => mergeMessage(acc, message), kept);
+        });
+        if (otherId) setReceipt(await fetchReceipt(conversationId, otherId));
+        markRead();
       } catch {
         /* try again next tick */
       }
     }, 6000);
     return () => window.clearInterval(timer);
-  }, [live, status, conversationId, me]);
+  }, [live, status, conversationId, otherId, markRead]);
 
-  // "Typing…" over a realtime broadcast channel (nothing is stored).
+  // "Typing…" over a realtime broadcast (nothing is stored).
   useEffect(() => {
     const channel = supabase.channel(`typing-${conversationId}`, { config: { broadcast: { self: false } } });
     channel
@@ -208,7 +281,24 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
     void typingChannel.current?.send({ type: 'broadcast', event: 'typing', payload: { user: me } });
   }
 
-  // Keep the view pinned to the newest message unless the person scrolled up.
+  // Previews for replies whose original isn't on screen.
+  useEffect(() => {
+    const loaded = new Set(messages.map((message) => message.id));
+    const missing = [...new Set(messages.map((message) => message.replyToId).filter((id): id is string => Boolean(id) && !loaded.has(id!) && !(id! in replyCache)))];
+    if (!missing.length) return;
+    let active = true;
+    Promise.all(missing.map((id) => fetchMessage(id).catch(() => null))).then((found) => {
+      if (!active) return;
+      setReplyCache((cache) => ({ ...cache, ...Object.fromEntries(missing.map((id, index) => [id, found[index]])) }));
+    });
+    return () => {
+      active = false;
+    };
+  }, [messages, replyCache]);
+
+  const byId = useMemo(() => new Map(messages.map((message) => [message.id, message])), [messages]);
+  const original = (id: string | null) => (id ? byId.get(id) ?? replyCache[id] ?? null : null);
+
   useLayoutEffect(() => {
     const element = scroller.current;
     if (element && stickToBottom.current) element.scrollTop = element.scrollHeight;
@@ -241,6 +331,18 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
     }
   }
 
+  function jumpTo(id: string) {
+    const target = document.getElementById(`msg-${id}`);
+    if (!target) {
+      toast(hasMore ? 'That message is further up. Tap “Load earlier messages”.' : 'That message isn’t available.');
+      return;
+    }
+    stickToBottom.current = false;
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setHighlight(id);
+    window.setTimeout(() => setHighlight((current) => (current === id ? null : current)), 1600);
+  }
+
   useEffect(() => {
     if (!image) {
       setImagePreview(null);
@@ -251,7 +353,6 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
     return () => URL.revokeObjectURL(url);
   }, [image]);
 
-  // Grow the input with its text.
   useEffect(() => {
     const element = input.current;
     if (!element) return;
@@ -266,12 +367,12 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
         path = await uploadChatImage(conversationId, me, message.localFile);
         setMessages((list) => list.map((item) => (item.clientId === message.clientId ? { ...item, imagePath: path } : item)));
       }
-      const saved = await sendMessage(conversationId, message.clientId, message.body, path);
+      const saved = await sendMessage(conversationId, message.clientId, message.body, path, message.replyToId);
       setMessages((list) => mergeMessage(list, saved));
       refresh();
     } catch (failure) {
       setMessages((list) => list.map((item) => (item.clientId === message.clientId ? { ...item, status: 'failed' } : item)));
-      setComposerError(errorMessage(failure, 'Your message didn’t send.'));
+      setComposerError(chatError(failure, 'Your message didn’t send.'));
     }
   }
 
@@ -286,12 +387,12 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
         setEditing(null);
         setText('');
       } catch (failure) {
-        setComposerError(errorMessage(failure, 'That edit didn’t save.'));
+        setComposerError(chatError(failure, 'That edit didn’t save.'));
       }
       return;
     }
     if (!body && !image) return;
-    const clientId = crypto.randomUUID();
+    const clientId = uuid();
     const pending: ChatMessage = {
       id: `local-${clientId}`,
       conversationId,
@@ -303,6 +404,7 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
       createdAt: new Date().toISOString(),
       editedAt: null,
       deletedAt: null,
+      replyToId: replyTo?.id ?? null,
       status: 'sending',
       localFile: image,
     };
@@ -310,6 +412,7 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
     setMessages((list) => [...list, pending]);
     setText('');
     setImage(null);
+    setReplyTo(null);
     setEmojiOpen(false);
     input.current?.focus();
     await deliver(pending);
@@ -327,9 +430,12 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
       event.preventDefault();
       void submit();
     }
-    if (event.key === 'Escape' && editing) {
-      setEditing(null);
-      setText('');
+    if (event.key === 'Escape') {
+      if (editing) {
+        setEditing(null);
+        setText('');
+      }
+      setReplyTo(null);
     }
   }
 
@@ -361,10 +467,16 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
   async function runConfirm() {
     if (!confirm) return;
     try {
-      if (confirm.kind === 'delete-message') {
-        const saved = await deleteMessage(confirm.message.id);
+      if (confirm.kind === 'unsend') {
+        const saved = await unsendMessage(confirm.message);
         setMessages((list) => mergeMessage(list, saved));
         refresh();
+        toast('Message unsent');
+      } else if (confirm.kind === 'hide') {
+        await hideMessage(confirm.message.id);
+        setMessages((list) => list.filter((message) => message.id !== confirm.message.id));
+        refresh();
+        toast('Deleted for you');
       } else if (confirm.kind === 'clear') {
         await clearConversation(conversationId);
         refresh();
@@ -378,7 +490,7 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
       }
       setConfirm(null);
     } catch (failure) {
-      toast(errorMessage(failure, 'That didn’t work. Try again.'));
+      toast(chatError(failure, 'That didn’t work. Try again.'));
     }
   }
 
@@ -406,18 +518,52 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
     }
   }
 
-  // The last message I sent that the other person has read → "Seen".
-  const seenId = useMemo(() => {
-    if (!otherLastRead) return null;
-    const mine = messages.filter((message) => message.senderId === me && !message.status && !message.deletedAt);
-    const readUntil = Date.parse(otherLastRead);
-    const read = mine.filter((message) => Date.parse(message.createdAt) <= readUntil);
-    return read.length ? read[read.length - 1].id : null;
-  }, [messages, otherLastRead, me]);
-  const lastMineId = useMemo(() => [...messages].reverse().find((message) => message.senderId === me)?.id, [messages, me]);
+  /** Open a message's menu below it when there isn't room above (e.g. the first message under the header). */
+  function openMenu(clientId: string, anchor: Element | null) {
+    const box = scroller.current?.getBoundingClientRect();
+    const rect = anchor?.getBoundingClientRect();
+    setMenuDown(Boolean(box && rect && rect.top - box.top < 280));
+    setMenuFor(clientId);
+  }
+
+  function startReply(message: ChatMessage) {
+    setMenuFor(null);
+    setEditing(null);
+    setReplyTo(message);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+
+  // Long-press on touch screens opens the message menu.
+  const pressHandlers = (message: ChatMessage) => ({
+    onTouchStart: (event: React.TouchEvent) => {
+      const anchor = event.currentTarget;
+      window.clearTimeout(pressTimer.current);
+      pressTimer.current = window.setTimeout(() => {
+        navigator.vibrate?.(10);
+        openMenu(message.clientId, anchor);
+      }, LONG_PRESS_MS);
+    },
+    onTouchEnd: () => window.clearTimeout(pressTimer.current),
+    onTouchMove: () => window.clearTimeout(pressTimer.current),
+    onContextMenu: (event: React.MouseEvent) => {
+      event.preventDefault();
+      openMenu(message.clientId, event.currentTarget);
+    },
+  });
+
+  // Delivery status is shown only under my latest message (plus any failed ones).
+  const latestMine = useMemo(() => [...messages].reverse().find((message) => message.senderId === me && !message.deletedAt), [messages, me]);
+  function statusFor(message: ChatMessage) {
+    if (message.status === 'sending') return { icon: 'schedule', label: 'Sending…' };
+    if (message.status === 'failed') return null;
+    if (time(receipt.seenUpTo) >= time(message.createdAt)) return { icon: null, label: 'Seen' };
+    if (time(receipt.deliveredUpTo) >= time(message.createdAt)) return { icon: 'delivered', label: 'Delivered' };
+    return { icon: 'check', label: 'Sent' };
+  }
 
   const menuItem =
     'flex w-full items-center gap-sm px-md py-2.5 text-left font-body text-body-md text-on-surface hover:bg-surface-secondary focus-visible:bg-surface-secondary focus-visible:outline-none';
+  const otherFirst = other?.displayName.split(' ')[0] ?? 'them';
 
   return (
     <section aria-label={other ? `Chat with ${other.displayName}` : 'Chat'} className="flex h-full min-h-0 flex-col bg-surface">
@@ -499,61 +645,72 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
             const next = messages[index + 1];
             const mine = message.senderId === me;
             const newDay = !previous || new Date(previous.createdAt).toDateString() !== new Date(message.createdAt).toDateString();
-            const groupedWithNext = next && next.senderId === message.senderId && new Date(next.createdAt).getTime() - new Date(message.createdAt).getTime() < GROUP_GAP_MS;
-            const canEdit = mine && !message.status && !message.deletedAt && Boolean(message.body);
-            const canDelete = mine && !message.status && !message.deletedAt;
+            const groupedWithNext = next && next.senderId === message.senderId && time(next.createdAt) - time(message.createdAt) < GROUP_GAP_MS;
+            const confirmed = !message.status;
+            const unsent = Boolean(message.deletedAt);
+            const canEdit = mine && confirmed && !unsent && Boolean(message.body) && withinEditWindow(message);
+            const replied = message.replyToId ? original(message.replyToId) : null;
+            const delivery = mine && message.id === latestMine?.id ? statusFor(message) : null;
+            const showMeta = !groupedWithNext || Boolean(message.status) || Boolean(delivery) || (Boolean(message.editedAt) && !unsent);
             return (
-              <li key={message.clientId + message.senderId} className="flex flex-col">
-                {newDay && (
-                  <p className="my-md text-center font-label text-label-sm text-on-surface-variant">{dayLabel(message.createdAt)}</p>
-                )}
-                <div className={`group flex items-end gap-xs ${mine ? 'flex-row-reverse' : ''} ${groupedWithNext ? 'mb-0.5' : 'mb-sm'}`}>
-                  <div
-                    className={`relative max-w-[78%] overflow-hidden rounded-2xl ${
-                      message.deletedAt
-                        ? 'border border-outline-variant bg-transparent'
-                        : mine
-                          ? 'bg-primary text-on-primary'
-                          : 'bg-surface-secondary text-on-surface'
-                    } ${mine ? 'rounded-br-md' : 'rounded-bl-md'} ${message.status ? 'opacity-70' : ''}`}
-                    onContextMenu={(event) => {
-                      if (canEdit || canDelete || message.body) {
-                        event.preventDefault();
-                        setMenuFor(message.clientId);
-                      }
-                    }}
-                  >
-                    {message.deletedAt ? (
-                      <p className="px-3 py-2 font-body text-body-md italic text-on-surface-variant">Message deleted</p>
-                    ) : (
-                      <>
-                        {(message.imageUrl || message.imagePath) && (
-                          <button type="button" onClick={() => message.imageUrl && setViewer(message.imageUrl)} className="block" aria-label="Open photo">
-                            {message.imageUrl ? (
-                              <img src={message.imageUrl} alt="Photo in chat" className="max-h-72 w-full min-w-[10rem] object-cover" />
-                            ) : (
-                              <span className="flex h-40 w-56 items-center justify-center bg-black/20 font-body text-body-sm">Photo</span>
-                            )}
-                          </button>
-                        )}
-                        {message.body && <p className="whitespace-pre-wrap break-words px-3 py-2 font-body text-body-md">{message.body}</p>}
-                      </>
+              <li key={message.clientId + message.senderId} id={confirmed ? `msg-${message.id}` : undefined} className="flex flex-col">
+                {newDay && <p className="my-md text-center font-label text-label-sm text-on-surface-variant">{dayLabel(message.createdAt)}</p>}
+                <div className={`group flex items-end gap-xs ${mine ? 'flex-row-reverse' : ''} ${showMeta ? 'mb-0.5' : 'mb-0.5'}`}>
+                  <div className={`flex max-w-[78%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                    {message.replyToId && !unsent && (
+                      <button
+                        type="button"
+                        onClick={() => jumpTo(message.replyToId!)}
+                        className={`mb-0.5 max-w-full truncate rounded-xl border-l-2 border-outline bg-surface-secondary px-3 py-1.5 text-left font-body text-body-sm text-on-surface-variant hover:text-on-surface ${mine ? 'rounded-br-sm' : 'rounded-bl-sm'}`}
+                        aria-label={`Replying to: ${snippet(replied)}. Go to message`}
+                      >
+                        <span className="font-label text-label-sm">{replied?.senderId === me ? 'You' : replied ? otherFirst : ''}</span>
+                        {replied ? ' · ' : ''}
+                        {snippet(replied)}
+                      </button>
                     )}
+                    <div
+                      className={`relative max-w-full select-text overflow-hidden rounded-2xl transition-shadow ${
+                        unsent ? 'border border-outline-variant bg-transparent' : mine ? 'bg-primary text-on-primary' : 'bg-surface-secondary text-on-surface'
+                      } ${mine ? 'rounded-br-md' : 'rounded-bl-md'} ${message.status ? 'opacity-70' : ''} ${highlight === message.id ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface' : ''}`}
+                      {...(confirmed && !unsent ? pressHandlers(message) : {})}
+                    >
+                      {unsent ? (
+                        <p className="px-3 py-2 font-body text-body-md italic text-on-surface-variant">{mine ? 'You unsent a message' : 'This message was unsent'}</p>
+                      ) : (
+                        <>
+                          {(message.imageUrl || message.imagePath) && (
+                            <button type="button" onClick={() => message.imageUrl && setViewer(message.imageUrl)} className="block" aria-label="Open photo">
+                              {message.imageUrl ? (
+                                <img src={message.imageUrl} alt="Photo in chat" className="max-h-72 w-full min-w-[10rem] object-cover" />
+                              ) : (
+                                <span className="flex h-40 w-56 items-center justify-center bg-black/20 font-body text-body-sm">Photo</span>
+                              )}
+                            </button>
+                          )}
+                          {message.body && <p className="whitespace-pre-wrap break-words px-3 py-2 font-body text-body-md">{message.body}</p>}
+                        </>
+                      )}
+                    </div>
                   </div>
-                  {!message.status && !message.deletedAt && (
+                  {confirmed && !unsent && (
                     <div className="relative" data-menu-root>
                       <button
                         type="button"
-                        onClick={() => setMenuFor(menuFor === message.clientId ? null : message.clientId)}
+                        onClick={(event) => (menuFor === message.clientId ? setMenuFor(null) : openMenu(message.clientId, event.currentTarget))}
                         aria-label="Message options"
                         aria-haspopup="menu"
                         aria-expanded={menuFor === message.clientId}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-on-surface-variant opacity-0 transition-opacity hover:bg-surface-secondary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group-hover:opacity-100 aria-expanded:opacity-100 [@media(pointer:coarse)]:opacity-60"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-on-surface-variant opacity-0 transition-opacity hover:bg-surface-secondary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group-hover:opacity-100 aria-expanded:opacity-100 [@media(pointer:coarse)]:hidden"
                       >
                         <Icon name="more" className="text-[16px]" />
                       </button>
                       {menuFor === message.clientId && (
-                        <div role="menu" aria-label="Message options" className={`absolute bottom-full z-20 mb-1 w-44 overflow-hidden rounded-md border border-outline-variant bg-surface py-xs shadow-lg ${mine ? 'right-0' : 'left-0'}`}>
+                        <div role="menu" aria-label="Message options" className={`absolute z-20 w-48 overflow-hidden rounded-md border border-outline-variant bg-surface py-xs shadow-lg ${menuDown ? 'top-full mt-1' : 'bottom-full mb-1'} ${mine ? 'right-0' : 'left-0'}`}>
+                          <button type="button" role="menuitem" className={menuItem} onClick={() => startReply(message)}>
+                            <Icon name="reply" className="text-[18px]" />
+                            Reply
+                          </button>
                           {message.body && (
                             <button
                               type="button"
@@ -580,6 +737,7 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
                               className={menuItem}
                               onClick={() => {
                                 setMenuFor(null);
+                                setReplyTo(null);
                                 setEditing(message);
                                 setText(message.body);
                                 setImage(null);
@@ -590,18 +748,20 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
                               Edit
                             </button>
                           )}
-                          {canDelete && (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className={`${menuItem} text-error`}
-                              onClick={() => {
-                                setMenuFor(null);
-                                setConfirm({ kind: 'delete-message', message });
-                              }}
-                            >
-                              <Icon name="delete" className="text-[18px]" />
-                              Delete for everyone
+                          {mine && (
+                            <button type="button" role="menuitem" className={`${menuItem} text-error`} onClick={() => { setMenuFor(null); setConfirm({ kind: 'unsend', message }); }}>
+                              <Icon name="unsend" className="text-[18px]" />
+                              Unsend
+                            </button>
+                          )}
+                          <button type="button" role="menuitem" className={menuItem} onClick={() => { setMenuFor(null); setConfirm({ kind: 'hide', message }); }}>
+                            <Icon name="delete" className="text-[18px]" />
+                            Delete for me
+                          </button>
+                          {!mine && (
+                            <button type="button" role="menuitem" className={`${menuItem} text-error`} onClick={() => { setMenuFor(null); setReporting(message.id); }}>
+                              <Icon name="flag" className="text-[18px]" />
+                              Report
                             </button>
                           )}
                         </div>
@@ -609,26 +769,30 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
                     </div>
                   )}
                 </div>
-                {(!groupedWithNext || message.status || message.id === seenId || (message.editedAt && !message.deletedAt)) && (
-                  <p className={`mb-sm -mt-0.5 flex items-center gap-1 font-body text-[11px] text-on-surface-variant ${mine ? 'justify-end' : 'justify-start'}`}>
-                    {message.status === 'sending' && 'Sending…'}
-                    {message.status === 'failed' && (
+                {showMeta && (
+                  <p className={`mb-sm flex items-center gap-1 font-body text-[11px] text-on-surface-variant ${mine ? 'justify-end' : 'justify-start'}`}>
+                    {message.status === 'failed' ? (
                       <>
+                        <Icon name="error" className="text-[13px] text-error" />
                         <span className="text-error">Not sent.</span>
                         <button type="button" onClick={() => retry(message)} className="font-label text-error underline">
                           Retry
                         </button>
                       </>
-                    )}
-                    {!message.status && (
+                    ) : message.status === 'sending' ? (
+                      <>
+                        <Icon name="schedule" className="animate-pulse text-[13px]" />
+                        Sending…
+                      </>
+                    ) : (
                       <>
                         {clock(message.createdAt)}
-                        {message.editedAt && !message.deletedAt && ' · edited'}
-                        {message.id === seenId && message.id === lastMineId && (
-                          <span className="inline-flex items-center gap-0.5">
+                        {message.editedAt && !unsent && ' · Edited'}
+                        {delivery && (
+                          <span className="inline-flex items-center gap-0.5" aria-label={`Status: ${delivery.label}`}>
                             {' · '}
-                            <Icon name="seen" className="text-[13px]" />
-                            Seen
+                            {delivery.icon && <Icon name={delivery.icon} className="text-[13px]" />}
+                            {delivery.label}
                           </span>
                         )}
                       </>
@@ -641,7 +805,7 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
         </ol>
         {typing && (
           <p className="mt-xs font-body text-body-sm text-on-surface-variant" aria-hidden="true">
-            {other?.displayName.split(' ')[0]} is typing…
+            {otherFirst} is typing…
           </p>
         )}
       </div>
@@ -657,10 +821,24 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
           </div>
         ) : (
           <>
-            {editing && (
-              <div className="mb-1 flex items-center justify-between gap-sm px-xs">
-                <p className="font-label text-label-md text-on-surface-variant">Editing message</p>
-                <button type="button" onClick={() => { setEditing(null); setText(''); }} className="icon-btn h-7 w-7" aria-label="Cancel editing">
+            {(editing || replyTo) && (
+              <div className="mb-1 flex items-center justify-between gap-sm rounded-md bg-surface-secondary px-sm py-1.5">
+                <p className="min-w-0 truncate font-body text-body-sm text-on-surface-variant">
+                  <span className="font-label text-label-md text-on-surface">
+                    {editing ? 'Editing message' : `Replying to ${replyTo?.senderId === me ? 'yourself' : otherFirst}`}
+                  </span>
+                  {replyTo && ` · ${snippet(replyTo)}`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (editing) setText('');
+                    setEditing(null);
+                    setReplyTo(null);
+                  }}
+                  className="icon-btn h-7 w-7 shrink-0"
+                  aria-label={editing ? 'Cancel editing' : 'Cancel reply'}
+                >
                   <Icon name="close" className="text-[16px]" />
                 </button>
               </div>
@@ -668,12 +846,7 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
             {imagePreview && (
               <div className="relative mb-sm ml-xs inline-block">
                 <img src={imagePreview} alt="Photo to send" className="h-24 w-24 rounded-md object-cover" />
-                <button
-                  type="button"
-                  onClick={() => setImage(null)}
-                  aria-label="Remove photo"
-                  className="absolute -right-2 -top-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-on-primary"
-                >
+                <button type="button" onClick={() => setImage(null)} aria-label="Remove photo" className="absolute -right-2 -top-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-on-primary">
                   <Icon name="close" className="text-[14px]" />
                 </button>
               </div>
@@ -749,19 +922,30 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
 
       <ConfirmDialog
         open={Boolean(confirm)}
-        title={confirm?.kind === 'delete-message' ? 'Delete for everyone?' : confirm?.kind === 'clear' ? 'Delete this conversation?' : `Block ${other?.displayName ?? 'this account'}?`}
-        message={
-          confirm?.kind === 'delete-message'
-            ? 'The message will be removed for both of you.'
-            : confirm?.kind === 'clear'
-              ? 'The chat history is removed for you only. The other person still has it.'
-              : 'You won’t be able to message each other until you unblock.'
+        title={
+          confirm?.kind === 'unsend'
+            ? 'Unsend this message?'
+            : confirm?.kind === 'hide'
+              ? 'Delete for you?'
+              : confirm?.kind === 'clear'
+                ? 'Delete this conversation?'
+                : `Block ${other?.displayName ?? 'this account'}?`
         }
-        confirmLabel={confirm?.kind === 'block' ? 'Block' : 'Delete'}
+        message={
+          confirm?.kind === 'unsend'
+            ? 'It will be removed for everyone in this chat. People may have already seen or copied it.'
+            : confirm?.kind === 'hide'
+              ? 'It disappears from your chat only. The other person still has it.'
+              : confirm?.kind === 'clear'
+                ? 'The chat history is removed for you only. The other person still has it.'
+                : 'You won’t be able to message each other until you unblock.'
+        }
+        confirmLabel={confirm?.kind === 'unsend' ? 'Unsend' : confirm?.kind === 'block' ? 'Block' : 'Delete'}
         danger
         onConfirm={runConfirm}
         onClose={() => setConfirm(null)}
       />
+      <MessageReportDialog messageId={reporting} onClose={() => setReporting(null)} />
     </section>
   );
 }

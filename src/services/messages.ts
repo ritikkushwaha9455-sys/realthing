@@ -1,10 +1,15 @@
+import { errorMessage } from '../lib/errors';
 import { UPLOAD_RULES, fileProblem } from '../lib/media';
 import { supabase } from '../lib/supabase';
-import type { ChatMessage, ConversationSummary, MessagePrivacy } from '../types/models';
+import { uuid } from '../lib/uuid';
+import type { ChatMessage, ChatReceipt, ConversationSummary, MessagePrivacy } from '../types/models';
 
 const CHAT_BUCKET = 'chat-media';
 export const MESSAGE_LIMIT = 2000;
 export const PAGE = 40;
+/** Must match edit_window in supabase/upgrade-messages.sql. */
+export const EDIT_WINDOW_MINUTES = 15;
+const COLUMNS = 'id, conversation_id, sender_id, client_id, body, image_path, reply_to_id, created_at, edited_at, deleted_at';
 
 export interface MessageRow {
   id: string;
@@ -16,6 +21,7 @@ export interface MessageRow {
   created_at: string;
   edited_at: string | null;
   deleted_at: string | null;
+  reply_to_id?: string | null;
 }
 
 export const toMessage = (row: MessageRow, imageUrl: string | null = null): ChatMessage => ({
@@ -29,6 +35,7 @@ export const toMessage = (row: MessageRow, imageUrl: string | null = null): Chat
   createdAt: row.created_at,
   editedAt: row.edited_at,
   deletedAt: row.deleted_at,
+  replyToId: row.reply_to_id ?? null,
 });
 
 /** Private chat photos are shown through short-lived signed links. */
@@ -93,7 +100,7 @@ export async function startConversation(otherUserId: string): Promise<string> {
 export async function fetchMessages(conversationId: string, before?: string): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
   let query = supabase
     .from('messages')
-    .select('id, conversation_id, sender_id, client_id, body, image_path, created_at, edited_at, deleted_at')
+    .select(COLUMNS)
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .limit(PAGE);
@@ -107,18 +114,19 @@ export async function fetchMessages(conversationId: string, before?: string): Pr
 export async function uploadChatImage(conversationId: string, userId: string, file: File): Promise<string> {
   const problem = fileProblem('chat', file);
   if (problem) throw new Error(problem);
-  const path = `${conversationId}/${userId}/${crypto.randomUUID()}.${UPLOAD_RULES.chat.types[file.type]}`;
+  const path = `${conversationId}/${userId}/${uuid()}.${UPLOAD_RULES.chat.types[file.type]}`;
   const { error } = await supabase.storage.from(CHAT_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
   if (error) throw error;
   return path;
 }
 
-export async function sendMessage(conversationId: string, clientId: string, body: string, imagePath: string | null): Promise<ChatMessage> {
+export async function sendMessage(conversationId: string, clientId: string, body: string, imagePath: string | null, replyToId: string | null = null): Promise<ChatMessage> {
   const { data, error } = await supabase.rpc('send_message', {
     p_conversation: conversationId,
     p_client_id: clientId,
     p_body: body,
     p_image_path: imagePath,
+    p_reply_to: replyToId,
   });
   if (error) throw error;
   const [message] = await signChatImages([data as MessageRow]);
@@ -132,14 +140,41 @@ export async function editMessage(messageId: string, body: string): Promise<Chat
   return message;
 }
 
-export async function deleteMessage(messageId: string): Promise<ChatMessage> {
-  const { data, error } = await supabase.rpc('delete_message', { p_message: messageId });
+/** Unsend (remove for everyone). The photo file is removed from storage too, best effort. */
+export async function unsendMessage(message: ChatMessage): Promise<ChatMessage> {
+  const { data, error } = await supabase.rpc('unsend_message', { p_message: message.id });
   if (error) throw error;
+  if (message.imagePath) void supabase.storage.from(CHAT_BUCKET).remove([message.imagePath]);
   return toMessage(data as MessageRow);
 }
 
-export async function markConversationRead(conversationId: string) {
-  const { error } = await supabase.rpc('mark_conversation_read', { p_conversation: conversationId });
+/** Delete for me: hidden from your own view only. */
+export async function hideMessage(messageId: string) {
+  const { error } = await supabase.rpc('hide_message', { p_message: messageId });
+  if (error) throw error;
+}
+
+export async function reportMessage(messageId: string, reason: string, details = '') {
+  const { error } = await supabase.rpc('report_message', { p_message: messageId, p_reason: reason, p_details: details });
+  if (error) throw error;
+}
+
+/** A single message (used for reply previews that aren't loaded yet). */
+export async function fetchMessage(messageId: string): Promise<ChatMessage | null> {
+  const { data, error } = await supabase.from('messages').select(COLUMNS).eq('id', messageId).maybeSingle();
+  if (error) throw error;
+  return data ? toMessage(data as MessageRow) : null;
+}
+
+/** Call only while the chat is open and visible: marks messages up to `upTo` as read (and Seen, if receipts are on). */
+export async function markConversationRead(conversationId: string, upTo?: string) {
+  const { error } = await supabase.rpc('mark_conversation_read', { p_conversation: conversationId, p_up_to: upTo ?? null });
+  if (error) throw error;
+}
+
+/** Tells the sender their message reached this device ("Delivered"). */
+export async function ackDelivered(conversationId: string, upTo: string) {
+  const { error } = await supabase.rpc('ack_delivered', { p_conversation: conversationId, p_up_to: upTo });
   if (error) throw error;
 }
 
@@ -153,15 +188,16 @@ export async function clearConversation(conversationId: string) {
   if (error) throw error;
 }
 
-export async function fetchOtherLastRead(conversationId: string, userId: string): Promise<string | null> {
+export async function fetchReceipt(conversationId: string, otherUserId: string): Promise<ChatReceipt> {
   const { data, error } = await supabase
-    .from('conversation_members')
-    .select('user_id, last_read_at')
+    .from('read_receipts')
+    .select('delivered_up_to, seen_up_to')
     .eq('conversation_id', conversationId)
-    .neq('user_id', userId)
+    .eq('user_id', otherUserId)
     .maybeSingle();
   if (error) throw error;
-  return (data as { last_read_at: string } | null)?.last_read_at ?? null;
+  const row = data as { delivered_up_to: string | null; seen_up_to: string | null } | null;
+  return { deliveredUpTo: row?.delivered_up_to ?? null, seenUpTo: row?.seen_up_to ?? null };
 }
 
 export async function blockUser(me: string, other: string) {
@@ -174,17 +210,23 @@ export async function unblockUser(me: string, other: string) {
   if (error) throw error;
 }
 
-export async function fetchMessagePrivacy(userId: string): Promise<MessagePrivacy> {
-  const { data, error } = await supabase.from('user_settings').select('message_privacy').eq('user_id', userId).maybeSingle();
-  if (error) throw error;
-  return ((data as { message_privacy?: MessagePrivacy } | null)?.message_privacy ?? 'everyone') as MessagePrivacy;
+export interface MessageSettings {
+  privacy: MessagePrivacy;
+  readReceipts: boolean;
 }
 
-export async function updateMessagePrivacy(userId: string, value: MessagePrivacy) {
-  const { error } = await supabase
-    .from('user_settings')
-    .update({ message_privacy: value, updated_at: new Date().toISOString() })
-    .eq('user_id', userId);
+export async function fetchMessageSettings(userId: string): Promise<MessageSettings> {
+  const { data, error } = await supabase.from('user_settings').select('message_privacy, read_receipts').eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  const row = data as { message_privacy?: MessagePrivacy; read_receipts?: boolean } | null;
+  return { privacy: row?.message_privacy ?? 'everyone', readReceipts: row?.read_receipts ?? true };
+}
+
+export async function updateMessageSettings(userId: string, changes: Partial<MessageSettings>) {
+  const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (changes.privacy) update.message_privacy = changes.privacy;
+  if (changes.readReceipts !== undefined) update.read_receipts = changes.readReceipts;
+  const { error } = await supabase.from('user_settings').update(update).eq('user_id', userId);
   if (error) throw error;
 }
 
@@ -205,8 +247,20 @@ export function mergeMessage(list: ChatMessage[], incoming: ChatMessage): ChatMe
 
 export function previewText(summary: ConversationSummary, viewerId: string | null) {
   const prefix = summary.lastSenderId && summary.lastSenderId === viewerId ? 'You: ' : '';
-  if (summary.lastDeleted) return `${prefix}Message deleted`;
+  if (summary.lastDeleted) return `${prefix}Message unsent`;
   if (summary.lastBody) return `${prefix}${summary.lastBody}`;
   if (summary.lastHasImage) return `${prefix}Photo`;
   return 'Say hi 👋';
+}
+
+/** True when the messages SQL hasn't been run on the Supabase project yet. */
+export function isChatNotSetUp(error: unknown) {
+  const code = (error as { code?: string } | null)?.code;
+  const message = (error as { message?: string } | null)?.message ?? '';
+  return code === 'PGRST202' || code === '42883' || code === '42P01' || code === 'PGRST205' || /schema cache/i.test(message);
+}
+
+export function chatError(error: unknown, fallback: string) {
+  if (isChatNotSetUp(error)) return 'Messages aren’t switched on yet. Run supabase/upgrade-messages.sql in the Supabase SQL Editor.';
+  return errorMessage(error, fallback);
 }
