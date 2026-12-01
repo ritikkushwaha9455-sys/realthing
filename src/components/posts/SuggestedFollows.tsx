@@ -57,14 +57,14 @@ export function SuggestedFollows() {
 
   return (
     <section aria-label="Suggested people to follow" className="flex flex-wrap items-center gap-sm">
-      <p className="mr-sm whitespace-nowrap font-label text-label-sm uppercase text-accent">Your next good follow ↗</p>
+      <p className="mr-sm whitespace-nowrap font-label text-label-md text-on-surface-variant">Suggested for you</p>
       {people.map((person) => {
         const status = statuses[person.id] ?? 'none';
         return (
           <div
             key={person.id}
             className={`inline-flex items-center gap-sm rounded-full border border-outline-variant py-1.5 pl-1.5 pr-1.5 transition-colors duration-state-change hover:border-outline ${
-              status === 'none' ? 'bg-surface' : 'bg-brand-lime'
+              status === 'none' ? 'bg-surface' : 'bg-surface-secondary'
             }`}
           >
             <Link to={`/u/${person.handle}`} className="inline-flex items-center gap-sm rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">

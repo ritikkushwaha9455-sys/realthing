@@ -42,7 +42,7 @@ export function PostGrid({ label, posts, status, hasMore, loadingMore, onLoadMor
   return (
     <>
       <h2 className="sr-only">{label}</h2>
-      <section aria-label={label} className="grid grid-cols-1 items-start gap-lg md:grid-cols-2">
+      <section aria-label={label} className="flex flex-col gap-md">
         {posts.map((post) => (
           <PostCard key={post.id} post={post} onChange={onChange} onDeleted={onDeleted} badge={badgeFor?.(post)} />
         ))}

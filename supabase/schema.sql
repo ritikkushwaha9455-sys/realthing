@@ -31,7 +31,7 @@ create table public.profiles (
 -- Private preferences (only the owner can read or change them).
 create table public.user_settings (
   user_id              uuid primary key references public.profiles (id) on delete cascade,
-  chronological_feed   boolean not null default false,
+  chronological_feed   boolean not null default true,
   hide_like_counts     boolean not null default false,
   notify_likes_replies boolean not null default true,
   weekly_digest        boolean not null default false,
@@ -42,7 +42,7 @@ create table public.posts (
   id            uuid primary key default gen_random_uuid(),
   author_id     uuid not null,
   type          text not null check (type in ('thought', 'photo', 'reel', 'song', 'poll')),
-  body          text not null check (char_length(btrim(body)) between 1 and 500),
+  body          text not null default '',
   media_path    text,           -- photo, reel video, or song cover image
   audio_path    text,           -- song MP3
   song_title    text check (song_title is null or char_length(btrim(song_title)) between 1 and 100),
@@ -52,6 +52,10 @@ create table public.posts (
   created_at    timestamptz not null default now(),
 
   constraint posts_author_id_fkey foreign key (author_id) references public.profiles (id) on delete cascade,
+  -- Captions are optional for photos, reels and songs; thoughts and polls need text.
+  constraint posts_body_length check (
+    char_length(body) <= 500 and (type in ('photo', 'reel', 'song') or char_length(btrim(body)) >= 1)
+  ),
   -- Note: every regex test is paired with "is not null", because a CHECK passes when it evaluates to NULL.
   constraint posts_shape check (
        (type in ('thought', 'poll') and media_path is null and audio_path is null and song_title is null)
@@ -739,7 +743,7 @@ grant execute on function public.is_admin() to anon, authenticated;
 revoke all on public.admins from anon, authenticated;
 
 -- -----------------------------------------------------------------------------
--- 8. Admin dashboard (same as upgrade-admin-dashboard.sql)
+-- 8. Admin dashboard and visitor counts (same as upgrade-admin-dashboard.sql)
 -- -----------------------------------------------------------------------------
 
 -- Key numbers + 14-day charts. p_tz is the viewer's time zone, so "today" means your today.
@@ -751,8 +755,9 @@ security definer
 set search_path = ''
 as $$
 declare
-  tz        text := p_tz;
-  day_start timestamptz;
+  tz            text := p_tz;
+  day_start     timestamptz;
+  storage_bytes bigint;
 begin
   if not public.is_admin() then
     raise exception 'Only admins can open the dashboard.' using errcode = '42501';
@@ -762,7 +767,34 @@ begin
   end if;
   day_start := date_trunc('day', now() at time zone tz) at time zone tz;
 
+  -- File storage used (photos, reels, songs, avatars). Never let this break the dashboard.
+  begin
+    select coalesce(sum((o.metadata ->> 'size')::bigint), 0) into storage_bytes
+      from storage.objects o where o.bucket_id in ('post-media', 'avatars');
+  exception when others then
+    storage_bytes := null;
+  end;
+
   return jsonb_build_object(
+    'storage_bytes',  storage_bytes,
+    'saves_total',    (select count(*) from public.bookmarks),
+    'votes_total',    (select count(*) from public.poll_votes),
+    'follows_total',  (select count(*) from public.follows where status = 'accepted'),
+    'requests_pending', (select count(*) from public.follows where status = 'pending'),
+    'top_posts',      (select coalesce(jsonb_agg(t), '[]'::jsonb) from (
+                         select p.id, p.type, left(p.body, 90) as body, a.handle, a.display_name,
+                                p.like_count as likes, p.comment_count as replies
+                           from public.posts p join public.profiles a on a.id = p.author_id
+                          where p.created_at >= now() - interval '30 days'
+                          order by p.like_count + 2 * p.comment_count desc, p.created_at desc
+                          limit 5) t),
+    'active_members', (select coalesce(jsonb_agg(t), '[]'::jsonb) from (
+                         select a.handle, a.display_name, a.avatar_url, count(*) as posts
+                           from public.posts p join public.profiles a on a.id = p.author_id
+                          where p.created_at >= now() - interval '30 days'
+                          group by a.id
+                          order by posts desc, a.handle
+                          limit 5) t),
     'timezone',       tz,
     'users_total',    (select count(*) from auth.users),
     'users_today',    (select count(*) from auth.users where created_at >= day_start),
@@ -845,3 +877,111 @@ revoke execute on function public.admin_stats(text) from public, anon;
 revoke execute on function public.admin_users(text, text, integer, integer) from public, anon;
 grant execute on function public.admin_stats(text) to authenticated;
 grant execute on function public.admin_users(text, text, integer, integer) to authenticated;
+
+
+-- -----------------------------------------------------------------------------
+-- Visitors: one anonymous row per browser, page and day (no names, no IP addresses).
+-- -----------------------------------------------------------------------------
+create table if not exists public.page_views (
+  visitor_id uuid not null,
+  page       text not null check (page in ('home', 'login', 'signup', 'verify', 'reset', 'profile', 'my_profile',
+                                           'post', 'settings', 'notifications', 'guidelines', 'other')),
+  day        date not null default ((now() at time zone 'utc')::date),
+  user_id    uuid references public.profiles (id) on delete set null,
+  source     text not null default 'direct' check (source ~ '^[a-z0-9.-]{1,80}$'),
+  device     text not null default 'desktop' check (device in ('mobile', 'tablet', 'desktop')),
+  created_at timestamptz not null default now(),
+  primary key (visitor_id, page, day)
+);
+create index if not exists page_views_created_idx on public.page_views (created_at);
+alter table public.page_views enable row level security; -- no policies: only the functions below use it
+revoke all on public.page_views from anon, authenticated;
+
+-- Called by the website on every page change. Duplicates (same browser, page, day) are ignored.
+create or replace function public.track_view(
+  p_visitor uuid, p_page text, p_source text default 'direct', p_device text default 'desktop'
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_visitor is null or p_page is null then
+    return;
+  end if;
+  if p_page not in ('home', 'login', 'signup', 'verify', 'reset', 'profile', 'my_profile',
+                    'post', 'settings', 'notifications', 'guidelines', 'other') then
+    p_page := 'other';
+  end if;
+  if p_device is null or p_device not in ('mobile', 'tablet', 'desktop') then
+    p_device := 'desktop';
+  end if;
+  p_source := lower(coalesce(nullif(btrim(p_source), ''), 'direct'));
+  if p_source !~ '^[a-z0-9.-]{1,80}$' then
+    p_source := 'other';
+  end if;
+  -- Safety limits for the free plan: at most 20,000 rows a day, kept for 120 days.
+  if (select count(*) from public.page_views where created_at >= now() - interval '1 day') >= 20000 then
+    return;
+  end if;
+  insert into public.page_views (visitor_id, page, user_id, source, device)
+  values (p_visitor, p_page, (select auth.uid()), p_source, p_device)
+  on conflict do nothing;
+  if random() < 0.01 then
+    delete from public.page_views where created_at < now() - interval '120 days';
+  end if;
+end;
+$$;
+
+-- Visitor numbers for the dashboard.
+create or replace function public.admin_traffic(p_tz text default 'UTC')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  tz         text := p_tz;
+  day_start  timestamptz;
+  week_start timestamptz := now() - interval '7 days';
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can open the dashboard.' using errcode = '42501';
+  end if;
+  if tz is null or not exists (select 1 from pg_catalog.pg_timezone_names where name = tz) then
+    tz := 'UTC';
+  end if;
+  day_start := date_trunc('day', now() at time zone tz) at time zone tz;
+
+  return jsonb_build_object(
+    'visitors_today', (select count(distinct visitor_id) from public.page_views where created_at >= day_start),
+    'visitors_7d',    (select count(distinct visitor_id) from public.page_views where created_at >= week_start),
+    'visits_today',   (select count(*) from public.page_views where created_at >= day_start),
+    'visits_7d',      (select count(*) from public.page_views where created_at >= week_start),
+    'signed_in_7d',   (select count(distinct user_id) from public.page_views where created_at >= week_start and user_id is not null),
+    'tracking_since', (select min(created_at) from public.page_views),
+    'visitors_by_day', (select jsonb_agg(jsonb_build_object('day', d.day, 'count', (
+                                 select count(distinct v.visitor_id) from public.page_views v
+                                  where (v.created_at at time zone tz)::date = d.day))
+                               order by d.day)
+                          from (select generate_series((now() at time zone tz)::date - 13, (now() at time zone tz)::date, interval '1 day')::date as day) d),
+    'top_pages',  (select coalesce(jsonb_agg(jsonb_build_object('name', page, 'count', n) order by n desc), '[]'::jsonb)
+                     from (select page, count(*) as n from public.page_views where created_at >= week_start
+                            group by page order by n desc limit 8) t),
+    'sources',    (select coalesce(jsonb_agg(jsonb_build_object('name', source, 'count', n) order by n desc), '[]'::jsonb)
+                     from (select source, count(distinct visitor_id) as n from public.page_views where created_at >= week_start
+                            group by source order by n desc limit 6) t),
+    'devices',    (select coalesce(jsonb_object_agg(device, n), '{}'::jsonb)
+                     from (select device, count(distinct visitor_id) as n from public.page_views where created_at >= week_start
+                            group by device) t)
+  );
+end;
+$$;
+
+revoke execute on function public.track_view(uuid, text, text, text) from public;
+grant execute on function public.track_view(uuid, text, text, text) to anon, authenticated;
+revoke execute on function public.admin_traffic(text) from public, anon;
+grant execute on function public.admin_traffic(text) to authenticated;
+

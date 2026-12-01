@@ -27,7 +27,7 @@ export function PollOptions({ post, isOwner, onVote }: PollOptionsProps) {
             className={`flex w-full items-center justify-between gap-sm rounded-md border px-md py-sm text-left transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default ${
               chosen
                 ? 'border-primary bg-primary text-on-primary'
-                : 'border-outline-variant bg-surface/85 text-on-surface enabled:hover:bg-surface'
+                : 'border-outline-variant bg-surface text-on-surface enabled:hover:bg-surface-secondary'
             }`}
           >
             <span className="font-body text-body-md">{option.label}</span>
@@ -40,7 +40,7 @@ export function PollOptions({ post, isOwner, onVote }: PollOptionsProps) {
         );
       })}
       {showResults && (
-        <p className="pt-xs font-body text-body-sm text-on-brand-lime/75">
+        <p className="pt-xs font-body text-body-sm text-on-surface-variant">
           {formatCount(total)} {pluralize(total, 'vote', 'votes')}
         </p>
       )}

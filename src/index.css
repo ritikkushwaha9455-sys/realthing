@@ -187,3 +187,11 @@
   --range-fill: #1d1d1f;
   --range-track: #e5e5ea;
 }
+
+/* Horizontal scrollers (feed filters on phones) without a visible scrollbar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

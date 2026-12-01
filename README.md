@@ -66,7 +66,9 @@ Sections 5–10 below are the same steps done by hand, if you prefer.
 | `/guidelines` | *New, same style* | Community guidelines |
 | `/admin` | *New, same style* | Admin dashboard (admins only): numbers, members with last login, reports |
 
-Post types: thought, photo, reel (MP4/WebM), song (MP3 + optional cover), poll (2–4 options).
+Post types: thought, photo, reel (MP4/WebM), song (MP3 + optional cover), poll (2–4 options). Captions are optional for photos, reels and songs.
+The feed is newest-first by default (Settings → Chronological feed off = ranked "For you"), with a "↑ New posts" button when others post.
+Design: clean black & white (Threads-style); red is used only for likes and unread counts.
 Every post has a **Report** flag (spam, harassment, hate, nudity, violence, copyright, private information, other).
 
 ## 3. Project structure
@@ -206,7 +208,8 @@ Invoke-RestMethod -Method Post -Uri "https://YOUR-PROJECT-REF.supabase.co/functi
 
 **/admin** (sidebar → Dashboard) is only visible to admins and has three tabs:
 
-- **Overview:** members (today / this week), logins today, active this week, posts, likes, replies, open reports, 14-day charts of new members and posts, Google vs email sign-ins, recent logins and newest members.
+- **Overview:** today (visitors, new members, logins, new posts); all-time members, posts, likes, replies, saves, follows, poll votes and file storage; content by type (photos, reels, songs, thoughts, polls); 14-day charts of visitors, members and posts; most visited pages, where visitors come from, phone vs computer; Google vs email sign-ins; most active members, recent logins, newest members and top posts.
+- **Visitor counting** is anonymous: one random browser id per page per day (no names, no IP addresses, respects Do Not Track), kept for 120 days. Mention it in your privacy policy.
 - **Users:** every member with email, sign-in method, join date, last login time and post count; searchable.
 - **Reports:** posts reported with the flag button.
 

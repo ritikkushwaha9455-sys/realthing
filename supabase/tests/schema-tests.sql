@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (114 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (131 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -49,7 +49,11 @@ select pg_temp.expect_error('song without mp3 rejected', $$insert into public.po
 select pg_temp.expect_error('song without title rejected', $$insert into public.posts (author_id,type,body,audio_path) values ('11111111-1111-1111-1111-111111111111','song','x','11111111-1111-1111-1111-111111111111/s.mp3')$$);
 select pg_temp.expect_error('photo with video file rejected', $$insert into public.posts (author_id,type,body,media_path) values ('11111111-1111-1111-1111-111111111111','photo','x','11111111-1111-1111-1111-111111111111/a.mp4')$$);
 select pg_temp.expect_error('thought with a file rejected', $$insert into public.posts (author_id,type,body,media_path) values ('11111111-1111-1111-1111-111111111111','thought','x','11111111-1111-1111-1111-111111111111/a.jpg')$$);
-select pg_temp.expect_error('empty body rejected', $$insert into public.posts (author_id,type,body) values ('11111111-1111-1111-1111-111111111111','thought','   ')$$);
+select pg_temp.expect_error('empty thought rejected', $$insert into public.posts (author_id,type,body) values ('11111111-1111-1111-1111-111111111111','thought','   ')$$);
+select pg_temp.expect_error('empty poll question rejected', $$select public.create_poll('  ', array['a','b'])$$);
+select pg_temp.check('photo without a caption allowed', pg_temp.rows_affected($$insert into public.posts (author_id,type,body,media_path) values ('11111111-1111-1111-1111-111111111111','photo','', '11111111-1111-1111-1111-111111111111/nocap.jpg')$$)=1);
+delete from public.posts where media_path = '11111111-1111-1111-1111-111111111111/nocap.jpg';
+select pg_temp.expect_error('caption longer than 500 rejected', $$insert into public.posts (author_id,type,body,media_path) values ('11111111-1111-1111-1111-111111111111','photo',repeat('x',501), '11111111-1111-1111-1111-111111111111/long.jpg')$$);
 select pg_temp.expect_error('posting as someone else blocked', $$insert into public.posts (author_id,type,body) values ('22222222-2222-2222-2222-222222222222','thought','impersonate')$$);
 select pg_temp.expect_error('file in another user folder rejected', $$insert into public.posts (author_id,type,body,media_path) values ('11111111-1111-1111-1111-111111111111','photo','x','22222222-2222-2222-2222-222222222222/a.jpg')$$);
 select pg_temp.expect_error('poll with 1 option rejected', $$select public.create_poll('one?', array['only'])$$);
@@ -244,3 +248,33 @@ set role anon;
 select pg_temp.act('');
 select pg_temp.expect_error('logged-out visitors cannot call the dashboard', $$select public.admin_stats()$$);
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- Visitor counts + richer dashboard numbers
+-- ---------------------------------------------------------------------------
+set role anon;
+select pg_temp.act('');
+select public.track_view('99999999-9999-4999-8999-999999999999', 'home', 'google.com', 'mobile');
+select public.track_view('99999999-9999-4999-8999-999999999999', 'home', 'google.com', 'mobile');
+select public.track_view('99999999-9999-4999-8999-999999999999', 'post', 'direct', 'mobile');
+select public.track_view('88888888-8888-4888-8888-888888888888', 'weird<script>', 'Bad Source!!', 'toaster');
+select pg_temp.expect_error('visitors cannot read the visits table', $$select * from public.page_views$$);
+select pg_temp.expect_error('visitors cannot read visitor numbers', $$select public.admin_traffic()$$);
+reset role;
+set role authenticated;
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select public.track_view('77777777-7777-4777-8777-777777777777', 'settings', 'direct', 'desktop');
+select pg_temp.expect_error('non-admin cannot read visitor numbers', $$select public.admin_traffic('Asia/Kolkata')$$);
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('visitors today', (public.admin_traffic('Asia/Kolkata') ->> 'visitors_today')::int = 3);
+select pg_temp.check('visits today (same page twice counts once)', (public.admin_traffic('Asia/Kolkata') ->> 'visits_today')::int = 4);
+select pg_temp.check('signed-in visitors this week', (public.admin_traffic('Asia/Kolkata') ->> 'signed_in_7d')::int = 1);
+select pg_temp.check('top pages', jsonb_array_length(public.admin_traffic('Asia/Kolkata') -> 'top_pages') = 4);
+select pg_temp.check('traffic sources', exists (select 1 from jsonb_array_elements(public.admin_traffic('Asia/Kolkata') -> 'sources') e where e ->> 'name' = 'google.com'));
+select pg_temp.check('devices', (t -> 'devices' ->> 'mobile')::int = 1 and (t -> 'devices' ->> 'desktop')::int = 2) from (select public.admin_traffic('Asia/Kolkata') t) x;
+select pg_temp.check('14 days of visitor chart', jsonb_array_length(public.admin_traffic('Asia/Kolkata') -> 'visitors_by_day') = 14);
+select pg_temp.check('stats: saves, votes, follows, storage', (s ? 'saves_total') and (s ? 'votes_total') and (s ? 'follows_total') and (s ->> 'storage_bytes')::bigint > 0) from (select public.admin_stats('Asia/Kolkata') s) x;
+select pg_temp.check('stats: top posts + most active members', jsonb_typeof(s -> 'top_posts') = 'array' and jsonb_array_length(s -> 'active_members') >= 1) from (select public.admin_stats('Asia/Kolkata') s) x;
+reset role;
+select pg_temp.check('bad visitor input is cleaned (page, source, device)', exists (select 1 from public.page_views where visitor_id = '88888888-8888-4888-8888-888888888888' and page = 'other' and source = 'other' and device = 'desktop'));
+select pg_temp.check('signed-in visit remembers the member', exists (select 1 from public.page_views where page = 'settings' and user_id = '55555555-5555-5555-5555-555555555555'));

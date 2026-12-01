@@ -107,7 +107,8 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
     }
     if (fileKind && !file) return type === 'song' ? 'Choose an MP3 file to share.' : `Choose a ${type === 'reel' ? 'video' : 'photo'} to share.`;
     if (type === 'song' && !songTitle.trim()) return 'Add the song title.';
-    if (!text) return type === 'thought' ? 'Write something to share.' : 'Add a caption to your post.';
+    // Captions are optional for photos, reels and songs; a thought needs words.
+    if (type === 'thought' && !text) return 'Write something to share.';
     return null;
   }
 
@@ -148,7 +149,7 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
       ? 'What’s actually on your mind right now?'
       : type === 'poll'
         ? 'Ask your people something…'
-        : 'Add a caption…';
+        : 'Add a caption (optional)…';
 
   return (
     <Modal open={open} onClose={onClose} title="Share a real moment" locked={busy}>

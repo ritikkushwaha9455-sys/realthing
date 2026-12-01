@@ -177,3 +177,13 @@ async function setMembership(table: 'post_likes' | 'bookmarks', postId: string, 
 export const setLike = (postId: string, userId: string, liked: boolean) => setMembership('post_likes', postId, userId, liked);
 export const setBookmark = (postId: string, userId: string, saved: boolean) =>
   setMembership('bookmarks', postId, userId, saved);
+
+/** How many posts in this feed are newer than the newest one on screen ("↑ New posts"). */
+export async function countNewPosts(filter: FeedFilter, sinceIso: string): Promise<number> {
+  const { data, error } = await supabase
+    .rpc('get_feed', { p_filter: filter, p_order: 'latest', p_query: null, p_limit: 20, p_offset: 0 })
+    .select('id, created_at');
+  if (error) throw error;
+  const since = Date.parse(sinceIso);
+  return ((data ?? []) as { created_at: string }[]).filter((row) => Date.parse(row.created_at) > since).length;
+}

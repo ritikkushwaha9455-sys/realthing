@@ -1,6 +1,7 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PostGrid } from '../components/posts/PostGrid';
+import { StartPostBar } from '../components/posts/StartPostBar';
 import { SuggestedFollows } from '../components/posts/SuggestedFollows';
 import { Icon } from '../components/ui/Icon';
 import { SafeImage } from '../components/ui/SafeImage';
@@ -13,7 +14,7 @@ import { usePageMeta } from '../hooks/usePageMeta';
 import { usePostList } from '../hooks/usePostList';
 import { FEED_FILTERS, parseFeedFilter } from '../lib/feed-filters';
 import { pluralize } from '../lib/format';
-import { fetchFeed } from '../services/posts';
+import { countNewPosts, fetchFeed } from '../services/posts';
 
 export function HomePage() {
   usePageMeta('realfeed. · Less perfect. More personal.');
@@ -22,7 +23,8 @@ export function HomePage() {
   const [params] = useSearchParams();
   const filter = parseFeedFilter(params.get('tab'));
   const query = useDebouncedValue((params.get('q') ?? '').trim(), 300);
-  const order = settings?.chronologicalFeed ? 'latest' : 'ranked';
+  // Newest first unless the person switched "Chronological feed" off in Settings.
+  const order = settings && !settings.chronologicalFeed ? 'ranked' : 'latest';
   const viewerId = user?.id ?? null;
   const needsLogin = filter === 'following' && !viewerId;
 
@@ -40,8 +42,55 @@ export function HomePage() {
 
   const count = feed.posts.length;
 
+  // "↑ New posts": check for newer posts every 45 seconds and when the tab comes back into view.
+  const [newCount, setNewCount] = useState(0);
+  const newestAt = useMemo(
+    () => feed.posts.reduce<string | null>((latest, post) => (!latest || post.createdAt > latest ? post.createdAt : latest), null),
+    [feed.posts],
+  );
+  useEffect(() => {
+    setNewCount(0);
+    if (feed.status !== 'ready' || query || needsLogin) return;
+    const since = newestAt ?? new Date(0).toISOString();
+    let active = true;
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      countNewPosts(filter, since)
+        .then((n) => active && setNewCount(n))
+        .catch(() => undefined);
+    };
+    const timer = window.setInterval(check, 45_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [feed.status, newestAt, filter, query, needsLogin]);
+
+  function showNewPosts() {
+    setNewCount(0);
+    feed.reload();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   return (
-    <>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-lg">
+      {newCount > 0 && (
+        <div className="pointer-events-none sticky top-20 z-20 -mb-lg flex justify-center">
+          <button type="button" onClick={showNewPosts} className="btn-primary pointer-events-auto px-md py-2 shadow-md">
+            <Icon name="arrow_upward" className="text-[18px]" />
+            {newCount === 1 ? '1 new post' : `${newCount >= 20 ? '20+' : newCount} new posts`}
+          </button>
+        </div>
+      )}
+
+      {user ? (
+        <>
+          <h1 className="sr-only">Home feed</h1>
+          <StartPostBar />
+        </>
+      ) : (
       <section aria-label="Featured banner" className="relative overflow-hidden rounded-xl bg-brand-pink p-lg text-on-brand-pink md:p-xl">
         <div className="grid grid-cols-1 items-center gap-lg md:grid-cols-12">
           <div className="flex flex-col items-start gap-md md:col-span-8">
@@ -69,11 +118,12 @@ export function HomePage() {
           </div>
         </div>
       </section>
+      )}
 
       <SuggestedFollows />
 
       <div className="flex flex-wrap items-center justify-between gap-md pt-xs">
-        <nav aria-label="Feed filters" className="flex flex-wrap items-center gap-xs">
+        <nav aria-label="Feed filters" className="no-scrollbar -mx-md flex min-w-0 max-w-[calc(100%+2rem)] items-center gap-xs overflow-x-auto whitespace-nowrap px-md sm:mx-0 sm:max-w-full sm:flex-wrap sm:px-0">
           {FEED_FILTERS.map((item) => {
             const next = new URLSearchParams(params);
             if (item.value === 'all') next.delete('tab');
@@ -141,6 +191,6 @@ export function HomePage() {
           }
         />
       )}
-    </>
+    </div>
   );
 }

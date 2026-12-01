@@ -165,7 +165,7 @@ export function ProfilePage() {
         : '';
 
   return (
-    <>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-lg">
       <ProfileHeader
         profile={profile}
         stats={stats}
@@ -230,6 +230,6 @@ export function ProfilePage() {
       )}
 
       {isOwn && <EditProfileModal open={editing} profile={profile} onClose={() => setEditing(false)} onSaved={setProfile} />}
-    </>
+    </div>
   );
 }

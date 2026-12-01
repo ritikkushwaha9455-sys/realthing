@@ -9,7 +9,7 @@ export function SignInBadges({ providers }: { providers: string[] }) {
         <span
           key={provider}
           className={`rounded-full px-2 py-0.5 font-label text-label-sm ${
-            provider === 'google' ? 'bg-brand-lime text-on-brand-lime' : 'bg-surface-secondary text-on-surface-variant'
+            provider === 'google' ? 'bg-primary text-on-primary' : 'bg-surface-secondary text-on-surface-variant'
           }`}
         >
           {LABELS[provider] ?? provider}

@@ -24,6 +24,31 @@ export interface AdminStats {
   reportsOpen: number;
   signupsByDay: DayCount[];
   postsByDay: DayCount[];
+  storageBytes: number | null;
+  savesTotal: number;
+  votesTotal: number;
+  followsTotal: number;
+  requestsPending: number;
+  topPosts: { id: string; type: string; body: string; handle: string; display_name: string; likes: number; replies: number }[];
+  activeMembers: { handle: string; display_name: string; avatar_url: string | null; posts: number }[];
+}
+
+export interface NamedCount {
+  name: string;
+  count: number;
+}
+
+export interface AdminTraffic {
+  visitorsToday: number;
+  visitors7d: number;
+  visitsToday: number;
+  visits7d: number;
+  signedIn7d: number;
+  trackingSince: string | null;
+  visitorsByDay: DayCount[];
+  topPages: NamedCount[];
+  sources: NamedCount[];
+  devices: Record<string, number>;
 }
 
 export interface AdminUser {
@@ -70,6 +95,33 @@ export async function fetchAdminStats(): Promise<AdminStats> {
     reportsOpen: num(raw.reports_open),
     signupsByDay: days(raw.signups_by_day),
     postsByDay: days(raw.posts_by_day),
+    storageBytes: raw.storage_bytes === null || raw.storage_bytes === undefined ? null : num(raw.storage_bytes),
+    savesTotal: num(raw.saves_total),
+    votesTotal: num(raw.votes_total),
+    followsTotal: num(raw.follows_total),
+    requestsPending: num(raw.requests_pending),
+    topPosts: (raw.top_posts as AdminStats['topPosts']) ?? [],
+    activeMembers: (raw.active_members as AdminStats['activeMembers']) ?? [],
+  };
+}
+
+export async function fetchAdminTraffic(): Promise<AdminTraffic> {
+  const { data, error } = await supabase.rpc('admin_traffic', { p_tz: viewerTimeZone() });
+  if (error) throw error;
+  const raw = (data ?? {}) as Record<string, unknown>;
+  const list = (value: unknown) =>
+    ((value as { name: string; count: number }[] | null) ?? []).map((item) => ({ name: item.name, count: num(item.count) }));
+  return {
+    visitorsToday: num(raw.visitors_today),
+    visitors7d: num(raw.visitors_7d),
+    visitsToday: num(raw.visits_today),
+    visits7d: num(raw.visits_7d),
+    signedIn7d: num(raw.signed_in_7d),
+    trackingSince: (raw.tracking_since as string | null) ?? null,
+    visitorsByDay: ((raw.visitors_by_day as DayCount[] | null) ?? []).map((item) => ({ day: item.day, count: num(item.count) })),
+    topPages: list(raw.top_pages),
+    sources: list(raw.sources),
+    devices: (raw.devices as Record<string, number>) ?? {},
   };
 }
 

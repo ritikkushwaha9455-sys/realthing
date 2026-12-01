@@ -15,44 +15,14 @@ import { ReportDialog } from './ReportDialog';
 import { ReelPlayer } from './ReelPlayer';
 import { SongPlayer } from './SongPlayer';
 
-interface Tone {
-  card: string;
-  muted: string;
-  hover: string;
-  likeHover: string;
-}
-
-const SURFACE: Tone = {
-  card: 'bg-surface text-on-surface',
-  muted: 'text-on-surface-variant',
-  hover: 'hover:text-on-surface',
-  likeHover: 'hover:text-accent',
-};
-const PINK: Tone = {
-  card: 'bg-brand-pink text-on-brand-pink',
-  muted: 'text-on-brand-pink-muted',
-  hover: 'hover:text-on-brand-pink',
-  likeHover: 'hover:text-accent',
-};
-const LIME: Tone = {
-  card: 'bg-brand-lime text-on-brand-lime',
-  muted: 'text-on-brand-lime/75',
-  hover: 'hover:opacity-75',
-  likeHover: 'hover:opacity-75',
-};
-
-/** Thoughts alternate pink and lime like the design; the same post always gets the same colour. */
-function thoughtTone(id: string): Tone {
-  let sum = 0;
-  for (const char of id) sum += char.charCodeAt(0);
-  return sum % 2 === 0 ? PINK : LIME;
-}
+const MUTED = 'text-on-surface-variant';
+const HOVER = 'hover:text-on-surface';
 
 interface PostCardProps {
   post: Post;
   onChange: (post: Post) => void;
   onDeleted?: (post: Post) => void;
-  /** Label on photo cards, e.g. "Saved by you". */
+  /** Optional label on photo cards, e.g. "Saved by you". */
   badge?: string;
 }
 
@@ -147,8 +117,6 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
     }
   }
 
-  const tone = post.type === 'poll' ? LIME : post.type === 'thought' ? thoughtTone(post.id) : SURFACE;
-
   const author = (
     <div className="flex min-w-0 items-center gap-sm">
       <Link to={`/u/${post.author.handle}`} tabIndex={-1} aria-hidden="true" className="shrink-0">
@@ -160,7 +128,7 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
             {post.author.displayName}
           </Link>
         </h3>
-        <p className={`font-body text-body-sm ${tone.muted}`}>
+        <p className={`font-body text-body-sm ${MUTED}`}>
           <Link to={`/post/${post.id}`} className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             <time dateTime={post.createdAt} title={new Date(post.createdAt).toLocaleString()}>
               {timeAgo(post.createdAt)}
@@ -172,33 +140,33 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
   );
 
   const footer = (
-    <footer className={`flex items-center justify-between pt-xs ${tone.muted}`}>
+    <footer className={`flex items-center justify-between pt-xs ${MUTED}`}>
       <div className="flex items-center gap-md">
         <button
           type="button"
           onClick={toggleLike}
           aria-pressed={post.liked}
           aria-label={hideLikeCounts ? 'Like' : `Like, ${post.likeCount} ${post.likeCount === 1 ? 'like' : 'likes'}`}
-          className={`post-action ${tone.likeHover} ${post.liked ? 'text-accent' : ''}`}
+          className={`post-action ${HOVER}`}
         >
-          <Icon name="favorite" filled={post.liked} className="text-[18px]" />
+          <Icon name="favorite" filled={post.liked} className={`text-[18px] ${post.liked ? 'text-like' : ''}`} />
           {!hideLikeCounts && <span className="font-body text-body-sm tabular-nums">{formatCount(post.likeCount)}</span>}
         </button>
         <Link
           to={`/post/${post.id}#comments`}
           aria-label={`Replies, ${post.commentCount}`}
-          className={`post-action ${tone.hover}`}
+          className={`post-action ${HOVER}`}
         >
           <Icon name="chat_bubble_outline" className="text-[18px]" />
           <span className="font-body text-body-sm tabular-nums">{formatCount(post.commentCount)}</span>
         </Link>
-        <button type="button" onClick={share} aria-label="Share post" className={`post-action ${tone.hover}`}>
+        <button type="button" onClick={share} aria-label="Share post" className={`post-action ${HOVER}`}>
           <Icon name="ios_share" className="text-[18px]" />
         </button>
       </div>
       <div className="flex items-center gap-md">
         {isOwner ? (
-          <button type="button" onClick={() => setConfirmingDelete(true)} aria-label="Delete post" className={`post-action ${tone.hover}`}>
+          <button type="button" onClick={() => setConfirmingDelete(true)} aria-label="Delete post" className={`post-action ${HOVER}`}>
             <Icon name="delete" className="text-[18px]" />
           </button>
         ) : (
@@ -207,7 +175,7 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
             onClick={() => requireUser() && setReporting(true)}
             aria-label="Report post"
             title="Report post"
-            className={`post-action ${tone.hover}`}
+            className={`post-action ${HOVER}`}
           >
             <Icon name="flag" className="text-[18px]" />
           </button>
@@ -217,7 +185,7 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
           onClick={toggleBookmark}
           aria-pressed={post.bookmarked}
           aria-label={post.bookmarked ? 'Remove from saved' : 'Save post'}
-          className={`post-action ${tone.hover}`}
+          className={`post-action ${HOVER}`}
         >
           <Icon name="bookmark" filled={post.bookmarked} className="text-[18px]" />
         </button>
@@ -228,27 +196,33 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
   let card: ReactNode;
   const surfaceCard =
     'overflow-hidden rounded-lg border border-outline-variant bg-surface text-on-surface shadow-sm transition-shadow duration-state-change hover:shadow-md';
-  const body = <p className="whitespace-pre-line text-pretty font-body text-body-md">{post.body}</p>;
+  // Captions are optional for photos, reels and songs.
+  const caption = post.body.trim() ? (
+    <p className="whitespace-pre-line break-words text-pretty font-body text-body-md text-on-surface">{post.body}</p>
+  ) : null;
+  const header = <header className="flex items-center justify-between gap-sm">{author}</header>;
 
   switch (post.type) {
     case 'photo':
       card = (
         <article className={surfaceCard}>
-          <div className="relative">
+          <div className="flex flex-col gap-sm p-md pb-sm">
+            {header}
+            {caption}
+          </div>
+          <div className="relative bg-surface-secondary">
             {post.mediaUrl ? (
-              <img src={post.mediaUrl} alt={`Photo shared by ${post.author.displayName}`} loading="lazy" decoding="async" className="h-64 w-full object-cover" />
+              <img src={post.mediaUrl} alt={post.body.trim() ? post.body.slice(0, 120) : `Photo shared by ${post.author.displayName}`} loading="lazy" decoding="async" className="max-h-[32rem] w-full object-cover" />
             ) : (
               <MediaUnavailable label="This photo isn’t available right now." />
             )}
-            <span className="absolute left-3 top-3 rounded-full bg-surface px-2.5 py-1 font-label text-label-sm uppercase text-on-surface shadow-sm">
-              {badge ?? 'Real moments ↗'}
-            </span>
+            {badge && (
+              <span className="absolute left-3 top-3 rounded-full bg-surface/90 px-2.5 py-1 font-label text-label-sm text-on-surface shadow-sm">
+                {badge}
+              </span>
+            )}
           </div>
-          <div className="flex flex-col gap-sm p-md">
-            <header className="flex items-center gap-sm">{author}</header>
-            {body}
-            {footer}
-          </div>
+          <div className="px-md pb-sm pt-xs">{footer}</div>
         </article>
       );
       break;
@@ -257,11 +231,8 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
       card = (
         <article className={surfaceCard}>
           <div className="flex flex-col gap-sm p-md pb-sm">
-            <header className="flex items-center justify-between gap-sm">
-              {author}
-              <span className="shrink-0 font-label text-label-sm uppercase text-on-surface-variant">Reel</span>
-            </header>
-            {body}
+            {header}
+            {caption}
           </div>
           {post.mediaUrl ? (
             <ReelPlayer src={post.mediaUrl} label={`reel by ${post.author.displayName}`} />
@@ -270,7 +241,7 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
               <MediaUnavailable label="This reel isn’t available right now." />
             </div>
           )}
-          <div className="p-md">{footer}</div>
+          <div className="px-md pb-sm pt-xs">{footer}</div>
         </article>
       );
       break;
@@ -278,15 +249,9 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
     case 'song':
       card = (
         <article className={surfaceCard}>
-          <div className="flex flex-col gap-md p-md">
-            <header className="flex items-center justify-between gap-sm">
-              {author}
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-secondary px-2.5 py-1 font-label text-label-sm uppercase text-on-surface-variant">
-                <Icon name="music_note" className="text-[14px]" />
-                Song
-              </span>
-            </header>
-            {body}
+          <div className="flex flex-col gap-sm p-md">
+            {header}
+            {caption}
             <SongPlayer src={post.audioUrl} title={post.songTitle ?? 'Untitled'} artist={post.songArtist} coverUrl={post.mediaUrl} />
             {footer}
           </div>
@@ -296,33 +261,25 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
 
     case 'poll':
       card = (
-        <article className={`flex flex-col justify-between gap-md rounded-lg border border-outline-variant p-lg ${tone.card}`}>
-          <header className="flex items-center justify-between gap-sm">
-            {author}
-            <span className={`shrink-0 font-label text-label-sm uppercase ${tone.muted}`}>Poll</span>
-          </header>
-          <p className="text-pretty font-headline text-headline-md">{post.body}</p>
-          <PollOptions post={post} isOwner={isOwner} onVote={vote} />
-          {footer}
+        <article className={surfaceCard}>
+          <div className="flex flex-col gap-sm p-md">
+            {header}
+            <p className="text-pretty font-title text-title-md text-on-surface">{post.body}</p>
+            <PollOptions post={post} isOwner={isOwner} onVote={vote} />
+            {footer}
+          </div>
         </article>
       );
       break;
 
     default:
       card = (
-        <article className={`flex flex-col justify-between gap-lg rounded-lg border border-outline-variant p-lg ${tone.card}`}>
-          <header className="flex items-center justify-between gap-sm">
-            {author}
-            <span className={`shrink-0 font-label text-label-sm uppercase ${tone.muted}`}>Thought</span>
-          </header>
-          <p
-            className={`whitespace-pre-line text-pretty ${
-              post.body.length > 140 ? 'font-title text-title-lg' : 'font-headline text-headline-md'
-            }`}
-          >
-            {post.body}
-          </p>
-          {footer}
+        <article className={surfaceCard}>
+          <div className="flex flex-col gap-sm p-md">
+            {header}
+            <p className="whitespace-pre-line break-words text-pretty font-body text-body-lg text-on-surface">{post.body}</p>
+            {footer}
+          </div>
         </article>
       );
   }

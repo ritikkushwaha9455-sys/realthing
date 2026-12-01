@@ -22,7 +22,7 @@ export function PostPage() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const viewerId = user?.id ?? null;
 
-  usePageMeta(post ? `${post.author.displayName} on realfeed.` : 'Post · realfeed.', post?.body.slice(0, 150));
+  usePageMeta(post ? `${post.author.displayName} on realfeed.` : 'Post · realfeed.', post?.body.slice(0, 150) || undefined);
 
   useEffect(() => {
     let active = true;

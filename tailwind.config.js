@@ -3,31 +3,33 @@ import forms from '@tailwindcss/forms';
 // Apple-inspired system font stack (SF Pro on Apple devices, Segoe UI on Windows).
 const systemStack = ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Segoe UI"', 'sans-serif'];
 
-/** Design tokens taken 1:1 from the Google Stitch export. */
+/** Layout and type tokens from the Google Stitch export; colours are a clean black & white palette. */
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
-        primary: '#1D1D1F',
+        // Monochrome, Threads-style. Red is used only for likes and unread counts.
+        primary: '#000000',
         'on-primary': '#FFFFFF',
-        accent: '#9E0B32',
+        accent: '#000000',
         'on-accent': '#FFFFFF',
-        'brand-crimson': '#DF1348',
-        'brand-pink': '#FFD6EA',
-        'on-brand-pink': '#1D1D1F',
-        'on-brand-pink-muted': '#432837',
-        'brand-lime': '#D9F93D',
-        'on-brand-lime': '#1D1D1F',
+        'brand-crimson': '#E11D48',
+        'brand-pink': '#F2F2F2',
+        'on-brand-pink': '#000000',
+        'on-brand-pink-muted': '#5C5C5C',
+        'brand-lime': '#000000',
+        'on-brand-lime': '#FFFFFF',
+        like: '#FF3040',
         surface: '#FFFFFF',
-        'on-surface': '#1D1D1F',
-        'surface-secondary': '#F5F5F7',
-        'surface-container-low': '#FAFAFC',
-        'surface-container': '#F5F5F7',
-        'on-surface-variant': '#6E6E73',
-        outline: '#D2D2D7',
-        'outline-variant': '#E5E5EA',
+        'on-surface': '#000000',
+        'surface-secondary': '#F5F5F5',
+        'surface-container-low': '#FAFAFA',
+        'surface-container': '#F5F5F5',
+        'on-surface-variant': '#6B6B6B',
+        outline: '#D4D4D4',
+        'outline-variant': '#E5E5E5',
         error: '#BA1A1A',
         'on-error': '#FFFFFF',
         success: '#166534',
@@ -36,9 +38,9 @@ export default {
       borderRadius: {
         sm: '8px',
         DEFAULT: '12px',
-        md: '16px',
-        lg: '20px',
-        xl: '28px',
+        md: '12px',
+        lg: '16px',
+        xl: '20px',
         full: '9999px',
       },
       spacing: {
