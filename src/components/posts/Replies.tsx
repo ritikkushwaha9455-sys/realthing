@@ -8,6 +8,7 @@ import { addComment, deleteComment, editComment } from '../../services/comments'
 import type { Comment, Post } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 
 const REPLY_LIMIT = 500;
 const SHOW_COUNTER_FROM = 400;
@@ -151,6 +152,7 @@ export function Replies({ post, comments, onCommentsChange, onCountChange, embed
                 <Link to={`/u/${comment.author.handle}`} className="font-label text-label-md text-on-surface hover:underline">
                   {comment.author.displayName}
                 </Link>
+                {comment.author.isVerified && <VerifiedBadge className="h-[15px] w-[15px]" />}
                 {isAuthor && <span className="font-label text-label-sm text-on-surface-variant">Author</span>}
               </p>
               <p className="whitespace-pre-line break-words font-body text-body-md text-on-surface">{comment.body}</p>

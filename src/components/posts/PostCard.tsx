@@ -14,6 +14,7 @@ import { PollOptions } from './PollOptions';
 import { ReportDialog } from './ReportDialog';
 import { ReelPlayer } from './ReelPlayer';
 import { SongPlayer } from './SongPlayer';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 
 const MUTED = 'text-on-surface-variant';
 const HOVER = 'hover:text-on-surface';
@@ -123,10 +124,11 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
         <Avatar name={post.author.displayName} url={post.author.avatarUrl} />
       </Link>
       <div className="min-w-0">
-        <h3 className="truncate font-title text-title-md">
-          <Link to={`/u/${post.author.handle}`} className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <h3 className="flex min-w-0 items-center gap-1 font-title text-title-md">
+          <Link to={`/u/${post.author.handle}`} className="truncate rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             {post.author.displayName}
           </Link>
+          {post.author.isVerified && <VerifiedBadge />}
         </h3>
         <p className={`font-body text-body-sm ${MUTED}`}>
           <Link to={`/post/${post.id}`} className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">

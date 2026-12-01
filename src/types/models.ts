@@ -3,11 +3,15 @@ export type PostType = 'thought' | 'photo' | 'reel' | 'song' | 'poll';
 /** Feed filters, shared by the tabs, the sidebar and the get_feed database function. */
 export type FeedFilter = 'all' | 'following' | 'photo' | 'thought' | 'reel' | 'song';
 
+export type VerifiedCategory = 'creator' | 'business' | 'public_figure' | 'organization';
+
 export interface ProfileSummary {
   id: string;
   handle: string;
   displayName: string;
   avatarUrl: string | null;
+  /** Blue tick, granted only by Realfeed admins. */
+  isVerified?: boolean;
 }
 
 export interface Profile extends ProfileSummary {
@@ -16,6 +20,7 @@ export interface Profile extends ProfileSummary {
   isPrivate: boolean;
   deactivatedAt: string | null;
   createdAt: string;
+  verifiedCategory: VerifiedCategory | null;
 }
 
 export interface UserSettings {

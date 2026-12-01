@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (233 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (263 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -520,3 +520,53 @@ select pg_temp.expect_error('cannot edit someone else''s comment', $$select publ
 reset role;
 select pg_temp.expect_error('poster frames only on reels', $$update public.posts set poster_path = 'x/p.jpg' where type = 'photo'$$);
 select pg_temp.check('reel can have a poster frame', pg_temp.rows_affected($$update public.posts set poster_path = media_path || '.jpg' where type = 'reel'$$) >= 0);
+
+-- ---------------------------------------------------------------------------
+-- Verified accounts (blue tick)
+-- ---------------------------------------------------------------------------
+set role authenticated;
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.expect_error('users cannot verify themselves through the API', $$update public.profiles set is_verified = true where id = '55555555-5555-5555-5555-555555555555'$$);
+select pg_temp.expect_error('users cannot set their own verified category', $$update public.profiles set verified_category = 'creator' where id = '55555555-5555-5555-5555-555555555555'$$);
+select pg_temp.check('normal profile edits still work', pg_temp.rows_affected($$update public.profiles set bio = 'hello' where id = '55555555-5555-5555-5555-555555555555'$$) = 1);
+select pg_temp.expect_error('non-admins cannot grant verification', $$select public.admin_set_verified('55555555-5555-5555-5555-555555555555', true, 'creator')$$);
+select pg_temp.expect_error('non-admins cannot open the review queue', $$select public.admin_verification_overview()$$);
+select (public.request_verification('creator', 'I make short films', 'https://example.com/dana')).id as vr1 \gset
+select pg_temp.check('request saved as pending', (select status from public.verification_requests where id = :'vr1') = 'pending');
+select pg_temp.expect_error('one open request at a time', $$select public.request_verification('business')$$);
+select pg_temp.expect_error('cannot approve your own request', $$select public.admin_decide_verification('$$ || :'vr1' || $$', true)$$);
+select pg_temp.check('no tick while pending', not (select is_verified from public.profiles where id = '55555555-5555-5555-5555-555555555555'));
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('others cannot see someone''s request', (select count(*) from public.verification_requests) = 0);
+select pg_temp.expect_error('category must be one of the four', $$select public.request_verification('celebrity')$$);
+select (public.request_verification('business', 'Local bakery')).id as vr2 \gset
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('admin sees the pending queue', jsonb_array_length(public.admin_verification_overview() -> 'pending') = 2);
+select public.admin_decide_verification(:'vr1', true, 'Looks good');
+select pg_temp.check('approved → verified with its category', (select is_verified and verified_category = 'creator' and verified_at is not null from public.profiles where id = '55555555-5555-5555-5555-555555555555'));
+select public.admin_decide_verification(:'vr2', false, 'Not enough info');
+select pg_temp.check('rejected → no tick', not (select is_verified from public.profiles where id = '44444444-4444-4444-4444-444444444444'));
+select pg_temp.expect_error('a decided request cannot be decided again', $$select public.admin_decide_verification('$$ || :'vr1' || $$', false)$$);
+select pg_temp.check('audit log records both decisions', (select count(*) from public.verification_audit) = 2);
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('the requester sees the decision and note', (select status = 'rejected' and decision_note = 'Not enough info' from public.verification_requests where id = :'vr2'));
+select pg_temp.expect_error('a new request only 7 days after a rejection', $$select public.request_verification('business')$$);
+select pg_temp.check('the audit log is admin-only', (select count(*) from public.verification_audit) = 0);
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('username change works for a verified account', public.change_handle('dana.verified') = 'dana.verified');
+select pg_temp.check('…and keeps the tick', (select is_verified from public.profiles where id = '55555555-5555-5555-5555-555555555555'));
+select pg_temp.expect_error('verified users cannot change their own tick either', $$update public.profiles set is_verified = false where id = '55555555-5555-5555-5555-555555555555'$$);
+select pg_temp.check('chat inbox reports who is verified', exists (select 1 from public.list_conversations() where other_id = '44444444-4444-4444-4444-444444444444' and not other_verified));
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select public.admin_set_verified('55555555-5555-5555-5555-555555555555', false, null, 'Revoked in test');
+select pg_temp.check('admin can revoke', not (select is_verified from public.profiles where id = '55555555-5555-5555-5555-555555555555'));
+select public.admin_set_verified('44444444-4444-4444-4444-444444444444', true, 'organization', 'Official organisation');
+select pg_temp.check('admin can grant directly', (select is_verified and verified_category = 'organization' from public.profiles where id = '44444444-4444-4444-4444-444444444444'));
+select pg_temp.expect_error('granting needs a valid category', $$select public.admin_set_verified('55555555-5555-5555-5555-555555555555', true, 'vip')$$);
+select pg_temp.check('every decision is in the audit log', (select count(*) from public.verification_audit) = 4 and (select count(*) from public.verification_audit where action in ('granted', 'revoked')) = 2);
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('chat inbox shows the tick once granted', exists (select 1 from public.list_conversations() where other_id = '44444444-4444-4444-4444-444444444444' and other_verified));
+reset role;
+insert into public.profiles (id, handle, display_name, is_verified, verified_category) select id, 'sneaky_signup', 'Sneaky', true, 'creator' from auth.users where id = '11111111-1111-1111-1111-111111111111' on conflict do nothing;
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values ('66666666-6666-4666-8666-666666666666', 'new@example.com', '{"full_name":"New Person"}', now());
+select pg_temp.check('new accounts never start verified', not (select is_verified from public.profiles where id = '66666666-6666-4666-8666-666666666666'));

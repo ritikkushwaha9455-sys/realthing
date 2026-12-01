@@ -4,6 +4,7 @@ import { FormAlert } from '../components/auth/FormAlert';
 import { AppearanceCard } from '../components/settings/AppearanceCard';
 import { InstallAppCard } from '../components/settings/InstallAppCard';
 import { MessagesPrivacyCard } from '../components/settings/MessagesPrivacyCard';
+import { VerificationCard } from '../components/settings/VerificationCard';
 import { Avatar } from '../components/ui/Avatar';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Icon } from '../components/ui/Icon';
@@ -16,6 +17,7 @@ import { supabase } from '../lib/supabase';
 import { handleProblem, normalizeHandle } from '../lib/validation';
 import { isHandleAvailable, updateProfile, updateSetting } from '../services/profiles';
 import type { UserSettings } from '../types/models';
+import { VerifiedBadge } from '../components/ui/VerifiedBadge';
 
 type ToggleKey = keyof UserSettings | 'isPrivate';
 
@@ -162,7 +164,10 @@ export function SettingsPage() {
               <Avatar name={profile.displayName} url={profile.avatarUrl} className="h-full w-full" textClassName="text-title-md" />
             </div>
             <div className="min-w-0">
-              <h2 className="truncate font-title text-title-lg text-on-surface">{profile.displayName}</h2>
+              <h2 className="flex items-center gap-1 font-title text-title-lg text-on-surface">
+                <span className="truncate">{profile.displayName}</span>
+                {profile.isVerified && <VerifiedBadge />}
+              </h2>
               <p className="truncate font-body text-body-sm text-on-surface-variant">
                 @{profile.handle}
               </p>
@@ -276,6 +281,8 @@ export function SettingsPage() {
       </section>
 
       <MessagesPrivacyCard />
+
+      <VerificationCard />
 
       <InstallAppCard />
 

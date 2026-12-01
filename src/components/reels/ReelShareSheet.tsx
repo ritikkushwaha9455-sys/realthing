@@ -8,6 +8,7 @@ import type { Post } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 
 export const reelLink = (post: Post) => `${window.location.origin}/reels?id=${post.id}`;
 
@@ -73,7 +74,10 @@ export function ReelShareSheet({ post, onClose }: { post: Post | null; onClose: 
               {recent.map((item) => (
                 <li key={item.id} className="flex items-center gap-sm py-1.5">
                   <Avatar name={item.other.displayName} url={item.other.avatarUrl} className="h-9 w-9" />
-                  <span className="min-w-0 flex-1 truncate font-label text-label-lg text-on-surface">{item.other.displayName}</span>
+                  <span className="flex min-w-0 flex-1 items-center gap-1 font-label text-label-lg text-on-surface">
+                    <span className="truncate">{item.other.displayName}</span>
+                    {item.other.isVerified && <VerifiedBadge />}
+                  </span>
                   <button type="button" onClick={() => sendTo(item.id, item.other.displayName)} disabled={sentTo.has(item.id)} className="pill-outline py-1 disabled:opacity-60">
                     {sentTo.has(item.id) ? 'Sent' : 'Send'}
                   </button>

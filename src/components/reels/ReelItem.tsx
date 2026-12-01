@@ -9,6 +9,7 @@ import { follow, unfollow } from '../../services/social';
 import type { FollowStatus, Post } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 
 interface ReelItemProps {
   post: Post;
@@ -252,6 +253,7 @@ export function ReelItem(props: ReelItemProps) {
             <Link to={`/u/${post.author.handle}`} className="truncate font-label text-label-lg hover:underline">
               @{post.author.handle}
             </Link>
+            {post.author.isVerified && <VerifiedBadge />}
             {!isOwn && (
               <button
                 type="button"

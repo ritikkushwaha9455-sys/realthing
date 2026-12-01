@@ -1,4 +1,4 @@
-import type { AppNotification, Comment, PollOption, Post, PostType, Profile, ProfileSummary, UserSettings } from '../types/models';
+import type { AppNotification, Comment, PollOption, Post, PostType, Profile, ProfileSummary, UserSettings, VerifiedCategory } from '../types/models';
 
 /* Raw rows as returned by Supabase (snake_case). */
 export interface ProfileRow {
@@ -11,6 +11,8 @@ export interface ProfileRow {
   is_private?: boolean;
   deactivated_at?: string | null;
   created_at?: string;
+  is_verified?: boolean;
+  verified_category?: VerifiedCategory | null;
 }
 
 export interface PostRow {
@@ -29,8 +31,9 @@ export interface PostRow {
   poll_options?: { id: string; position: number; label: string; vote_count: number }[] | null;
 }
 
-export const PROFILE_SUMMARY_COLUMNS = 'id, handle, display_name, avatar_url';
-export const PROFILE_COLUMNS = `${PROFILE_SUMMARY_COLUMNS}, bio, location, is_private, deactivated_at, created_at`;
+// "*" so new profile columns (like is_verified) appear automatically and never break an older database.
+export const PROFILE_SUMMARY_COLUMNS = '*';
+export const PROFILE_COLUMNS = '*';
 
 // "*" so new optional columns (like poster_path) appear automatically and never break older databases.
 export const POST_COLUMNS = `
@@ -44,6 +47,7 @@ export const toSummary = (row: ProfileRow | null): ProfileSummary => ({
   handle: row?.handle ?? 'unknown',
   displayName: row?.display_name || 'Someone',
   avatarUrl: row?.avatar_url ?? null,
+  isVerified: Boolean(row?.is_verified),
 });
 
 export const toProfile = (row: ProfileRow): Profile => ({
@@ -53,6 +57,7 @@ export const toProfile = (row: ProfileRow): Profile => ({
   isPrivate: Boolean(row.is_private),
   deactivatedAt: row.deactivated_at ?? null,
   createdAt: row.created_at ?? new Date().toISOString(),
+  verifiedCategory: row.verified_category ?? null,
 });
 
 export interface SettingsRow {

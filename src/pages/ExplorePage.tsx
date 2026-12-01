@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PostGrid } from '../components/posts/PostGrid';
 import { Avatar } from '../components/ui/Avatar';
+import { VerifiedBadge } from '../components/ui/VerifiedBadge';
 import { Icon } from '../components/ui/Icon';
 import { LoadingCard, StatusCard } from '../components/ui/StatusCard';
 import { useAuth } from '../context/AuthContext';
@@ -24,7 +25,10 @@ function PeopleList({ people, empty }: { people: ProfileSummary[]; empty: string
           <Link to={`/u/${person.handle}`} className="flex items-center gap-sm px-md py-3 transition-colors duration-state-change hover:bg-surface-secondary">
             <Avatar name={person.displayName} url={person.avatarUrl} className="h-11 w-11" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-label text-label-lg text-on-surface">{person.displayName}</span>
+              <span className="flex items-center gap-1 font-label text-label-lg text-on-surface">
+                        <span className="truncate">{person.displayName}</span>
+                        {person.isVerified && <VerifiedBadge />}
+                      </span>
               <span className="block truncate font-body text-body-sm text-on-surface-variant">@{person.handle}</span>
             </span>
             <Icon name="chevron_right" className="text-[20px] text-on-surface-variant" />

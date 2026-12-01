@@ -357,3 +357,12 @@ Edit profile → **Username** (3–30 characters: letters, numbers, `_` and `.`;
 Uploading: the composer's video button checks length (≤ 3 minutes), size (200 px – 4K) and grabs a poster frame in the browser (`posts.poster_path`). Limits live in `REEL_LIMITS` in `src/lib/media.ts`. The browser does not transcode or compress video; for large scale, add a media service (e.g. Mux or Cloudflare Stream) for compression, thumbnails and adaptive streaming.
 
 Set up on an existing project: run `supabase/upgrade-usernames-reels.sql` once in the SQL Editor.
+
+## Verified accounts (blue tick)
+
+A blue seal with a white check (`#1D9BF0`, 17 px, tooltip "Verified Account") appears next to verified names in posts, profiles, Reels, comments and replies, chats (inbox, header, new message), search results, notifications/follow requests and Settings. (Realfeed doesn't have followers lists or stories yet; the badge component is ready for them.)
+
+- **Request:** Settings → Verification → category (Creator, Business, Public figure, Organization), reason and links. Status shows Pending / Rejected (with the admin's note; a new request is possible 7 days after a rejection) / Verified.
+- **Review:** Admin Dashboard → Verification: approve or reject with a note, grant a tick by @username, remove a tick, and a decision log of every action.
+- **Security:** `profiles.is_verified`, `verified_category` and `verified_at` can only change inside the admin functions — a trigger blocks every other change (including direct API updates and new sign-ups). Requests and the audit log have row-level security (people see their own requests; only admins see the queue and the log). Usernames can change; the tick stays because it's stored on the account, not the name. Nothing is ever verified automatically.
+- Set up on an existing project: run `supabase/upgrade-verification.sql` once in the SQL Editor.

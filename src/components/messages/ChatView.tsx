@@ -34,6 +34,7 @@ import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 import { EmojiPicker } from './EmojiPicker';
 import { MessageReportDialog } from './MessageReportDialog';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 const LONG_PRESS_MS = 450;
@@ -576,7 +577,10 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
           <Link to={`/u/${other.handle}`} className="flex min-w-0 flex-1 items-center gap-sm rounded-md px-xs py-1 hover:bg-surface-secondary">
             <Avatar name={other.displayName} url={other.avatarUrl} className="h-9 w-9" />
             <span className="min-w-0">
-              <span className="block truncate font-label text-label-lg text-on-surface">{other.displayName}</span>
+              <span className="flex items-center gap-1 font-label text-label-lg text-on-surface">
+                <span className="truncate">{other.displayName}</span>
+                {other.isVerified && <VerifiedBadge />}
+              </span>
               <span className="block truncate font-body text-body-sm text-on-surface-variant" aria-live="polite">
                 {typing ? 'Typing…' : `@${other.handle}`}
               </span>
@@ -635,7 +639,10 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
         {status === 'ready' && messages.length === 0 && other && (
           <div className="flex flex-col items-center gap-sm py-xl text-center">
             <Avatar name={other.displayName} url={other.avatarUrl} className="h-16 w-16" textClassName="text-title-lg" />
-            <p className="font-title text-title-md text-on-surface">{other.displayName}</p>
+            <p className="inline-flex items-center gap-1 font-title text-title-md text-on-surface">
+              {other.displayName}
+              {other.isVerified && <VerifiedBadge />}
+            </p>
             <p className="font-body text-body-md text-on-surface-variant">Say hi 👋 Messages are private between the two of you.</p>
           </div>
         )}

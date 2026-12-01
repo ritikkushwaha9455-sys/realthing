@@ -3,16 +3,18 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ModerationPanel } from '../components/admin/ModerationPanel';
 import { OverviewPanel } from '../components/admin/OverviewPanel';
 import { UsersPanel } from '../components/admin/UsersPanel';
+import { VerificationPanel } from '../components/admin/VerificationPanel';
 import { Icon } from '../components/ui/Icon';
 import { LoadingCard, StatusCard } from '../components/ui/StatusCard';
 import { useAuth } from '../context/AuthContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 
-type Tab = 'overview' | 'users' | 'reports';
+type Tab = 'overview' | 'users' | 'reports' | 'verification';
 const TABS: { value: Tab; label: string; icon: string }[] = [
   { value: 'overview', label: 'Overview', icon: 'dashboard' },
   { value: 'users', label: 'Users', icon: 'group' },
   { value: 'reports', label: 'Reports', icon: 'flag' },
+  { value: 'verification', label: 'Verification', icon: 'verified_user' },
 ];
 
 /** Admin dashboard: numbers, members and reports. Only for accounts in the admins table. */
@@ -74,6 +76,7 @@ export function AdminPage() {
       {tab === 'overview' && <OverviewPanel refreshKey={refreshKey} onOpenReports={() => openTab('reports')} />}
       {tab === 'users' && <UsersPanel refreshKey={refreshKey} />}
       {tab === 'reports' && <ModerationPanel refreshKey={refreshKey} />}
+      {tab === 'verification' && <VerificationPanel refreshKey={refreshKey} />}
     </>
   );
 }

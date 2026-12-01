@@ -64,6 +64,7 @@ interface ConversationRow {
   muted: boolean;
   blocked_by_me: boolean;
   other_last_read: string | null;
+  other_verified?: boolean;
 }
 
 export async function listConversations(): Promise<ConversationSummary[]> {
@@ -71,7 +72,7 @@ export async function listConversations(): Promise<ConversationSummary[]> {
   if (error) throw error;
   return ((data ?? []) as ConversationRow[]).map((row) => ({
     id: row.conversation_id,
-    other: { id: row.other_id, handle: row.other_handle, displayName: row.other_name, avatarUrl: row.other_avatar },
+    other: { id: row.other_id, handle: row.other_handle, displayName: row.other_name, avatarUrl: row.other_avatar, isVerified: Boolean(row.other_verified) },
     lastBody: row.last_body,
     lastSenderId: row.last_sender,
     lastHasImage: row.last_has_image,
