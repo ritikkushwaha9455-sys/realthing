@@ -1,0 +1,82 @@
+export type PostType = 'thought' | 'photo' | 'reel' | 'song' | 'poll';
+
+/** Feed filters, shared by the tabs, the sidebar and the get_feed database function. */
+export type FeedFilter = 'all' | 'following' | 'photo' | 'thought' | 'reel' | 'song';
+
+export interface ProfileSummary {
+  id: string;
+  handle: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+export interface Profile extends ProfileSummary {
+  bio: string;
+  location: string;
+  isPrivate: boolean;
+  deactivatedAt: string | null;
+  createdAt: string;
+}
+
+export interface UserSettings {
+  chronologicalFeed: boolean;
+  hideLikeCounts: boolean;
+  notifyLikesReplies: boolean;
+  weeklyDigest: boolean;
+}
+
+export interface PollOption {
+  id: string;
+  position: number;
+  label: string;
+  voteCount: number;
+}
+
+export interface Post {
+  id: string;
+  type: PostType;
+  body: string;
+  createdAt: string;
+  author: ProfileSummary;
+  mediaPath: string | null;
+  audioPath: string | null;
+  /** Short-lived signed links for private storage files. */
+  mediaUrl: string | null;
+  audioUrl: string | null;
+  songTitle: string | null;
+  songArtist: string | null;
+  likeCount: number;
+  commentCount: number;
+  pollOptions: PollOption[];
+  /** Viewer-specific state. */
+  liked: boolean;
+  bookmarked: boolean;
+  myVote: string | null;
+}
+
+export interface Comment {
+  id: string;
+  postId: string;
+  body: string;
+  createdAt: string;
+  author: ProfileSummary;
+}
+
+export type FollowStatus = 'none' | 'pending' | 'accepted';
+
+export type NotificationKind = 'like' | 'comment' | 'follow' | 'follow_request' | 'follow_accept';
+
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  createdAt: string;
+  readAt: string | null;
+  excerpt: string | null;
+  actor: ProfileSummary;
+  post: { id: string; type: PostType; body: string } | null;
+}
+
+export interface FollowRequest {
+  createdAt: string;
+  follower: ProfileSummary;
+}

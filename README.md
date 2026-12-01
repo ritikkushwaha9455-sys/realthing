@@ -1,0 +1,319 @@
+# realfeed.
+
+Less perfect. More personal. A calm social feed for real moments, thoughts, photos, reels, songs and polls.
+
+- **Live site:** https://realfeed.sbs
+- **Repository:** `ritikkushwaha9455-sys/realthing` (private)
+- **Design source:** Google Stitch export (6 screens), recreated 1:1 with the Stitch design tokens
+
+---
+
+## 1. How it fits together
+
+| Part | What it does | Where it runs |
+| --- | --- | --- |
+| **Frontend** (this repo) | React 18 + TypeScript + Vite + Tailwind CSS + React Router | **GitHub Pages** (static files only) |
+| **Supabase** | Login, database (Postgres + Row Level Security), file storage | Supabase cloud |
+| **Resend** | Sends login codes (through Supabase SMTP) and the weekly digest | Resend cloud |
+| **Weekly digest** | Edge Function + scheduled job | Supabase (not GitHub Pages) |
+
+GitHub Pages cannot run server code. It doesn't need to: the browser talks to Supabase directly, and the database's Row Level Security rules decide what each person may read or change.
+
+**Keys and secrets**
+
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are *public by design*: they end up in the website's JavaScript. They are still kept out of git (as GitHub secrets) for tidiness.
+- **Never** put the Supabase `service_role`/secret key, the Resend API key or the cron secret in this repo or in any `VITE_` variable. They only live in Supabase (Edge Function secrets / Vault).
+
+
+## Quick start (the easy way)
+
+Everything that can be automated is in three commands. Run them in the VS Code terminal (PowerShell) inside the project folder:
+
+```powershell
+npm install                 # once
+npm run setup:supabase      # database, login emails (Resend), templates, Google, weekly digest, .env
+npm run images              # saves the two Stitch photos into public/images
+npm run deploy              # GitHub secrets, Pages, custom domain, push, deploy, DNS check
+```
+
+The scripts ask for what they need and explain each step. Safe to run again: finished steps are skipped or updated.
+
+What only you can do (it needs your own logins):
+
+1. Create the Supabase project and an **access token** (supabase.com/dashboard/account/tokens).
+2. Create a **Resend API key**, and add the DNS records Resend shows for `realfeed.sbs` (resend.com → Domains).
+3. *(Optional)* Create the **Google OAuth client** (section 7).
+4. Install the **GitHub CLI** once: `winget install --id GitHub.cli` (then open a new terminal).
+5. Add the **DNS records** for GitHub Pages at your domain registrar (section 10). `npm run check:dns` tells you when they're right; then `npm run deploy -- --https`.
+6. Sign up on the site, then run `npm run setup:supabase` again and enter your handle to become a **moderator**.
+
+Sections 5–10 below are the same steps done by hand, if you prefer.
+
+## 2. Pages
+
+| Route | Screen | Notes |
+| --- | --- | --- |
+| `/` | Home feed (Stitch) | Tabs: For you, Following, Photos, Thoughts (incl. polls), Reels, Songs. Live search. |
+| `/login` | Log in (Stitch) | Password, "Remember me", Google, link to reset |
+| `/signup` | Create account (Stitch) | Name, unique handle (checked live), email, password, guidelines |
+| `/verify` | Check your inbox (Stitch) | 6–8 digit email code, resend with 60 s cooldown |
+| `/profile` | My profile (Stitch) | Edit profile (incl. photo), share, tabs incl. Saved |
+| `/settings` | Settings (Stitch) | Account, privacy and notification switches, pause account |
+| `/forgot-password` | *New, same style* | Email → code + new password |
+| `/notifications` | *New, same style* | Activity list + follow requests (approve/decline) |
+| `/u/:handle` | *New, same style* | Anyone's profile, follow/requested/following, private lock |
+| `/post/:id` | *New, same style* | One post with replies (comments) |
+| `/guidelines` | *New, same style* | Community guidelines |
+| `/admin` | *New, same style* | Moderation queue (moderators only): keep or remove reported posts |
+
+Post types: thought, photo, reel (MP4/WebM), song (MP3 + optional cover), poll (2–4 options).
+Every post has a **Report** flag (spam, harassment, hate, nudity, violence, copyright, private information, other).
+
+## 3. Project structure
+
+```
+realthing/
+├── .github/workflows/deploy.yml   Build + deploy to GitHub Pages
+├── public/                        favicon, Open Graph image, robots.txt
+├── scripts/
+│   ├── setup-supabase.mjs         npm run setup:supabase
+│   ├── deploy-github.mjs          npm run deploy
+│   ├── check-dns.mjs              npm run check:dns
+│   ├── fetch-brand-images.mjs     npm run images
+│   └── postbuild.mjs              Per-route HTML (refresh-safe), 404.html, sitemap.xml
+├── src/
+│   ├── components/
+│   │   ├── auth/                  Email/password/code fields, Google button, form alerts
+│   │   ├── layout/                AuthLayout, AppLayout, header, sidebar, footer, RequireAuth
+│   │   ├── posts/                 PostCard, players, poll, composer, grid, suggestions
+│   │   ├── profile/               Profile header, follow button, edit modal
+│   │   └── ui/                    Icon, Avatar, Toggle, Modal, status cards, error boundary
+│   ├── content/                   Brand image links, community guidelines text
+│   ├── context/                   Auth, toasts, composer, notification badge
+│   ├── hooks/                     Page titles, pagination, cooldowns, media playback
+│   ├── lib/                       Supabase client, formatting, validation, uploads, errors
+│   ├── pages/                     One file per route
+│   ├── services/                  All Supabase queries
+│   └── types/models.ts
+├── supabase/
+│   ├── schema.sql                 Tables, triggers, RLS, storage, moderation (run once)
+│   ├── upgrade-moderation.sql     For databases set up with an earlier version
+│   ├── cron.sql                   Weekly digest schedule
+│   ├── email-templates/           Code emails in the realfeed style
+│   ├── functions/weekly-digest/   Edge Function (Deno) that emails via Resend
+│   └── tests/                     97 database behaviour tests (local Postgres only)
+├── index.html                     SEO + Open Graph tags
+├── tailwind.config.js             Stitch design tokens + system font stack
+└── vite.config.ts
+```
+
+## 4. Run it on your computer (Windows 11, VS Code)
+
+Install **Node.js 20 LTS** from nodejs.org and **Git** from git-scm.com. Then in the VS Code terminal (PowerShell):
+
+```powershell
+node -v                      # should print v20.x (18.18 or newer works)
+npm install                  # first time only
+Copy-Item .env.example .env  # then open .env and paste your Supabase URL and anon key
+npm run dev                  # opens on http://localhost:5173
+```
+
+Other commands:
+
+```powershell
+npm run typecheck   # TypeScript check only
+npm run build       # production build into dist/ (type-check + build + route pages)
+npm run preview     # serve the production build locally
+```
+
+If `.env` is missing, the site shows a "realfeed. isn't connected yet" screen instead of a blank page.
+
+## 5. Supabase setup (once)
+
+1. Create a project at supabase.com (pick a region close to your users).
+2. **SQL Editor → New query** → paste all of `supabase/schema.sql` → **Run**. It should finish with "Success".
+3. **Project Settings → API**: copy the **Project URL** and the **anon / publishable** key (for `.env` and GitHub secrets).
+4. **Authentication → URL Configuration**
+   - Site URL: `https://realfeed.sbs`
+   - Redirect URLs: `https://realfeed.sbs/**` and `http://localhost:5173/**`
+5. **Authentication → Sign In / Providers → Email**: keep **Confirm email** on. Set minimum password length to **8**.
+6. **Authentication → Email Templates**: the app asks for codes, so replace the body of these templates with the files in `supabase/email-templates/`:
+   - Confirm signup → `confirm-signup.html`
+   - Magic Link → `magic-link.html`
+   - Reset Password → `reset-password.html`
+   - (Leave "Change Email Address" as it is: it uses a link, which the app handles.)
+
+Dashboard menu names change from time to time; if one doesn't match, look for the closest one.
+
+## 6. Resend (email delivery)
+
+1. In Resend → **Domains**, add `realfeed.sbs` and create the DNS records Resend shows you at your domain registrar. Wait until it says **Verified**. (These records don't clash with the GitHub Pages records below.)
+2. Resend → **API Keys** → create a key with **Sending access**.
+3. Supabase → **Authentication → Emails → SMTP Settings** → enable custom SMTP:
+
+   | Field | Value |
+   | --- | --- |
+   | Host | `smtp.resend.com` |
+   | Port | `465` |
+   | Username | `resend` |
+   | Password | your Resend API key |
+   | Sender email | e.g. `hello@realfeed.sbs` |
+   | Sender name | `realfeed.` |
+
+4. Optional: raise the email limit in **Authentication → Rate Limits**.
+
+## 7. Google login (optional)
+
+1. Google Cloud Console → APIs & Services → **Credentials → Create OAuth client ID** (Web application).
+2. Authorized redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`
+3. Supabase → **Authentication → Providers → Google**: enable and paste the Client ID and Client secret.
+
+Without this, "Continue with Google" shows a friendly error and everything else works.
+
+## 8. Weekly digest (optional, runs on Supabase)
+
+Needs the Supabase CLI (run through `npx`, nothing to install globally):
+
+```powershell
+npx supabase login
+npx supabase link --project-ref YOUR-PROJECT-REF
+
+# make a long random secret for the scheduler (Windows PowerShell 5.1 compatible)
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+$CRON_SECRET = ($b | ForEach-Object { $_.ToString('x2') }) -join ''
+$CRON_SECRET   # copy this, you need it again below
+
+npx supabase secrets set RESEND_API_KEY=re_your_key "DIGEST_FROM=realfeed. <digest@realfeed.sbs>" CRON_SECRET=$CRON_SECRET
+npx supabase functions deploy weekly-digest --no-verify-jwt
+```
+
+If the deploy step asks for Docker, newer CLI versions can deploy without it: add `--use-api`.
+
+Then in the Supabase **SQL Editor**, run these two lines with your values (don't save them in git):
+
+```sql
+select vault.create_secret('https://YOUR-PROJECT-REF.supabase.co', 'project_url');
+select vault.create_secret('PASTE-THE-CRON_SECRET', 'digest_cron_secret');
+```
+
+…and then run `supabase/cron.sql`. The digest goes out every Sunday at 09:00 UTC to people who turned **Weekly digest email** on (it's off by default; only people who opt in get it). To test it right away:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "https://YOUR-PROJECT-REF.supabase.co/functions/v1/weekly-digest" -Headers @{ "x-cron-secret" = $CRON_SECRET }
+```
+
+## 8b. Moderation
+
+Reports from the flag button land on **/admin**. Only moderators can open it.
+
+- Make yourself a moderator: sign up on the site, then run `npm run setup:supabase` and enter your handle at the last step. Or in the Supabase SQL Editor:
+  ```sql
+  insert into public.admins (user_id) select id from public.profiles where handle = 'your_handle';
+  ```
+- **Keep post** closes its reports. **Remove post** deletes it for everyone, with its files.
+- Moderators can see posts from private accounts (only to review them), and nobody can make themselves a moderator through the app.
+
+## 9. Deploy to GitHub Pages
+
+**Plan requirement:** GitHub Pages from a **private** repository needs GitHub Pro (personal accounts) or Team/Enterprise. You have Pro, so `realthing` can stay private. The published website itself is always public.
+
+**Easy way:** after copying the code into your clone (9.1), run `npm run deploy`. It does 9.2 for you, pushes, waits for the deploy and checks your DNS.
+
+### 9.1 Put the code in the repository (keeps any files already there)
+
+```powershell
+cd $HOME\Documents
+git clone https://github.com/ritikkushwaha9455-sys/realthing.git
+cd realthing
+git branch --show-current          # note the branch name (main or master)
+
+# unzip the project and copy it in WITHOUT deleting existing files
+Expand-Archive -Path "$HOME\Downloads\realthing.zip" -DestinationPath "$HOME\Downloads\realthing-src" -Force
+robocopy "$HOME\Downloads\realthing-src\realthing" . /E /XD node_modules dist
+```
+
+`robocopy` adds and updates files but never deletes anything that's already in your repo. If your repo already had its own `README.md` or `.gitignore`, robocopy overwrote them; merge any lines you want to keep back in before committing (`git diff` shows the changes).
+
+The deploy workflow runs for both `main` and `master`. If the repo was empty, run `git branch -M main` before pushing.
+
+```powershell
+npm install
+npm run build                       # must finish without errors before you push
+git add -A
+git status                          # check: no .env and no node_modules in the list
+git commit -m "Add realfeed website"
+git push -u origin HEAD
+```
+
+### 9.2 Repository settings on github.com
+
+1. **Settings → Secrets and variables → Actions → New repository secret**, add:
+   - `VITE_SUPABASE_URL` = your Project URL
+   - `VITE_SUPABASE_ANON_KEY` = your anon / publishable key
+2. **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+3. **Actions** tab → open "Deploy to GitHub Pages" → **Run workflow** (or push again). Wait for both jobs to turn green.
+
+Every push to the branch deploys automatically after that.
+
+## 10. Connect realfeed.sbs and turn on HTTPS
+
+1. **Verify the domain (recommended, prevents takeovers):** your GitHub profile → **Settings → Pages → Add a domain** → `realfeed.sbs`. Add the TXT record GitHub shows at your registrar, then click **Verify**.
+2. At your domain registrar's DNS settings for `realfeed.sbs`, remove any parking/forwarding records for `@` and `www`, then add:
+
+   | Type | Name | Value |
+   | --- | --- | --- |
+   | A | @ | 185.199.108.153 |
+   | A | @ | 185.199.109.153 |
+   | A | @ | 185.199.110.153 |
+   | A | @ | 185.199.111.153 |
+   | AAAA | @ | 2606:50c0:8000::153 |
+   | AAAA | @ | 2606:50c0:8001::153 |
+   | AAAA | @ | 2606:50c0:8002::153 |
+   | AAAA | @ | 2606:50c0:8003::153 |
+   | CNAME | www | ritikkushwaha9455-sys.github.io |
+
+3. Repository → **Settings → Pages → Custom domain** → `realfeed.sbs` → **Save**. (With GitHub Actions deployments no `CNAME` file is needed.)
+4. When the DNS check passes, tick **Enforce HTTPS**. DNS and the certificate can take from a few minutes up to 24 hours.
+5. Check from PowerShell: `Resolve-DnsName realfeed.sbs` should list the four 185.199.x.153 addresses.
+6. Make sure Supabase's Site URL and Redirect URLs use `https://realfeed.sbs` (section 5).
+
+## 11. Testing
+
+What was checked before delivery:
+
+- **TypeScript:** `tsc --noEmit` — 0 errors. **Production build:** passes.
+- **Database:** `supabase/schema.sql` run on PostgreSQL 16 with a Supabase-like stub; **97/97** behaviour tests pass (sign-up profiles and unique handles, RLS on every table, private accounts and follow requests, polls, counters, notifications and the notification setting, paused accounts, storage folders, digest permissions, reports and moderators). The same 97 pass on an older database upgraded with `upgrade-moderation.sql` (run twice).
+- **Browser (Chromium, mocked Supabase API, GitHub-Pages-like server):** all 14 routes at 1280 px, plus mobile (390 px) and tablet (820 px) views — correct titles, **no horizontal scrolling, no console errors**; refresh on `/settings`, `/login` etc. works, and `/u/…`, `/post/…` load through `404.html`.
+- **Interactions:** 29/29 pass (like, save, poll vote, song/reel playback one-at-a-time, tabs, live search, composer validation, Esc to close, settings switches, private profile, mobile menu, login redirects, handle availability, code cooldown, password reset steps). Open-redirect attempts (`next=//evil.com`, `https://…`, `/\…`) all stay on the site.
+- **Moderation (browser):** 11/11 — report needs a reason, sends reason + details, owners see Delete and others see Report, admin queue groups and sorts reports, Keep and Remove work.
+- **Accessibility (axe-core, WCAG 2 A/AA):** 10 screens (incl. Moderation and Guidelines), 0 violations.
+- **Setup scripts:** `setup:supabase` tested against a mock Supabase Management API that ran the SQL on real PostgreSQL (fresh install, re-run/upgrade, moderator, bad token, bad project ref, SQL-injection attempt in the handle). `deploy` tested with a stand-in GitHub CLI and a local git remote (secrets go through stdin, `.env` and `node_modules` are never pushed, only the new workflow run is watched, HTTPS retry mode).
+
+Not tested here (needs your accounts): the real Supabase Management API and CLI, Resend delivery, Google login, the real GitHub CLI and Actions run, DNS/HTTPS, Safari/Firefox and real phones. If a script step fails, it prints what went wrong and the manual section of this README covers the same step.
+
+**Launch checklist**
+
+- [ ] Sign up with a real email → code arrives (check spam) → account works
+- [ ] Log in / log out, "Remember me" off → closing the browser logs you out
+- [ ] Forgot password → code → new password works
+- [ ] Post one of each type: thought, photo, reel, song (MP3), poll
+- [ ] Like, reply, save, vote, share from a second account → Activity badge and list update
+- [ ] Make an account private → second account sees "Requested" → approve → posts appear
+- [ ] Edit profile + photo; change username; change email (confirmation mail arrives)
+- [ ] Pause account → it disappears for others → log in again → it's back
+- [ ] Open https://realfeed.sbs/settings directly and refresh → no GitHub 404 page
+- [ ] Phone check: menu button, composer, video and song playback
+- [ ] Report a post from a second account → it shows on /admin → Keep / Remove work
+- [ ] Optional: weekly digest test call (section 8)
+
+## 12. Known limits and notes
+
+- **Community guidelines** live in `src/content/guidelines.ts`. They're your platform's rules: keep them matching how you actually moderate, and update the date when you change them.
+- **Music uploads:** people can upload MP3s. The guidelines only allow music they own or may share, and anyone can report a post as “Copyright”. There's no automatic copyright detection: a moderator decides on /admin.
+- Account deletion isn't in the design, so it isn't built. Pausing (Settings) is.
+- `/u/…` and `/post/…` pages work but are served by GitHub Pages with HTTP status 404, so search engines won't index them. The main pages return 200.
+- Photo/video/song links are private and expire after 6 hours; refreshing the page renews them.
+- The Activity badge refreshes when you navigate, when the tab regains focus, and every minute (not instant).
+- The decorative Stitch photos load from `public/images/` once you run `npm run images` (and commit them). Until then the site uses the original Stitch links, and a pink tile if those break.
+- The search box is hidden on phones, as in the Stitch design.
+- Fonts use the Apple system stack you asked for (SF Pro on Apple devices, Segoe UI on Windows), so it looks slightly different from the Inter font in the Stitch preview.

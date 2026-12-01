@@ -1,0 +1,216 @@
+-- Behaviour tests for supabase/schema.sql (97 checks). Run on a LOCAL throwaway database only:
+--   createdb rf_test
+--   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
+--   psql -d rf_test -f supabase/schema.sql
+--   psql -d rf_test -f supabase/tests/schema-tests.sql      (every line should start with PASS)
+\set ON_ERROR_STOP 1
+\pset pager off
+\pset tuples_only on
+\pset format unaligned
+create function pg_temp.act(uid text) returns void language plpgsql as $$ begin perform set_config('request.jwt.claim.sub', uid, false); end $$;
+create function pg_temp.check(label text, ok boolean) returns text language sql as $$ select case when coalesce(ok,false) then 'PASS ' else 'FAIL ' end || label $$;
+create function pg_temp.expect_error(label text, stmt text) returns text language plpgsql as $$
+begin execute stmt; return 'FAIL ' || label || ' (no error)';
+exception when others then return 'PASS ' || label || '  [' || left(sqlerrm, 70) || ']'; end $$;
+create function pg_temp.rows_affected(stmt text) returns int language plpgsql as $$
+declare n int; begin execute stmt; get diagnostics n = row_count; return n; end $$;
+
+\set A '''11111111-1111-1111-1111-111111111111'''
+\set B '''22222222-2222-2222-2222-222222222222'''
+\set C '''33333333-3333-3333-3333-333333333333'''
+
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
+ (:A,'alice@example.com','{"full_name":"Alice Doe","handle":"alice"}', now()),
+ (:B,'bob.smith@example.com','{"name":"Bob","handle":"alice"}', now()),
+ (:C,'carol@example.com','{"full_name":"Carol","picture":"https://x.test/c.png"}', now()),
+ ('44444444-4444-4444-4444-444444444444','x@example.com',null, null);
+
+select pg_temp.check('signup creates 4 profiles + 4 settings rows', (select count(*) from public.profiles)=4 and (select count(*) from public.user_settings)=4);
+select pg_temp.check('requested handle used when free', exists(select 1 from public.profiles where id=:A and handle='alice'));
+select pg_temp.check('taken handle gets a unique suffix', (select handle from public.profiles where id=:B) ~ '^alice_[0-9]{4}$');
+select pg_temp.check('short email prefix padded to 3 chars', (select handle from public.profiles where id='44444444-4444-4444-4444-444444444444')='x00');
+select pg_temp.check('Google picture used as avatar', (select avatar_url from public.profiles where id=:C)='https://x.test/c.png');
+
+set role authenticated;
+select pg_temp.act('33333333-3333-3333-3333-333333333333');
+update public.profiles set is_private = true where id=:C;
+insert into public.posts (author_id,type,body) values (:C,'thought','Carol private thought');
+
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+insert into public.posts (author_id,type,body) values (:A,'thought','Hello world');
+insert into public.posts (author_id,type,body,media_path) values (:A,'photo','Sunny', '11111111-1111-1111-1111-111111111111/a.jpg');
+insert into public.posts (author_id,type,body,media_path) values (:A,'reel','Drive', '11111111-1111-1111-1111-111111111111/r.mp4');
+insert into public.posts (author_id,type,body,audio_path,song_title,media_path) values (:A,'song','Vibes', '11111111-1111-1111-1111-111111111111/s.mp3','Late Night','11111111-1111-1111-1111-111111111111/c.png');
+select pg_temp.check('create_poll works', public.create_poll('Tea or coffee?', array['Tea','Coffee','Neither']) is not null);
+
+select pg_temp.expect_error('photo without file rejected', $$insert into public.posts (author_id,type,body) values ('11111111-1111-1111-1111-111111111111','photo','no media')$$);
+select pg_temp.expect_error('reel without file rejected', $$insert into public.posts (author_id,type,body) values ('11111111-1111-1111-1111-111111111111','reel','no video')$$);
+select pg_temp.expect_error('song without mp3 rejected', $$insert into public.posts (author_id,type,body,song_title) values ('11111111-1111-1111-1111-111111111111','song','x','T')$$);
+select pg_temp.expect_error('song without title rejected', $$insert into public.posts (author_id,type,body,audio_path) values ('11111111-1111-1111-1111-111111111111','song','x','11111111-1111-1111-1111-111111111111/s.mp3')$$);
+select pg_temp.expect_error('photo with video file rejected', $$insert into public.posts (author_id,type,body,media_path) values ('11111111-1111-1111-1111-111111111111','photo','x','11111111-1111-1111-1111-111111111111/a.mp4')$$);
+select pg_temp.expect_error('thought with a file rejected', $$insert into public.posts (author_id,type,body,media_path) values ('11111111-1111-1111-1111-111111111111','thought','x','11111111-1111-1111-1111-111111111111/a.jpg')$$);
+select pg_temp.expect_error('empty body rejected', $$insert into public.posts (author_id,type,body) values ('11111111-1111-1111-1111-111111111111','thought','   ')$$);
+select pg_temp.expect_error('posting as someone else blocked', $$insert into public.posts (author_id,type,body) values ('22222222-2222-2222-2222-222222222222','thought','impersonate')$$);
+select pg_temp.expect_error('file in another user folder rejected', $$insert into public.posts (author_id,type,body,media_path) values ('11111111-1111-1111-1111-111111111111','photo','x','22222222-2222-2222-2222-222222222222/a.jpg')$$);
+select pg_temp.expect_error('poll with 1 option rejected', $$select public.create_poll('one?', array['only'])$$);
+select pg_temp.expect_error('poll with 5 options rejected', $$select public.create_poll('five?', array['a','b','c','d','e'])$$);
+select pg_temp.expect_error('invalid handle rejected', $$update public.profiles set handle='Bad Handle' where id='11111111-1111-1111-1111-111111111111'$$);
+select pg_temp.check('editing someone else''s profile changes nothing', pg_temp.rows_affected($$update public.profiles set display_name='hacked' where id='22222222-2222-2222-2222-222222222222'$$)=0);
+
+-- Bob's view
+select pg_temp.act('22222222-2222-2222-2222-222222222222');
+select pg_temp.check('feed shows 5 alice posts, hides private carol', (select count(*) from public.get_feed('all','ranked',null,20,0))=5);
+select pg_temp.check('thought filter includes polls', (select count(*) from public.get_feed('thought','latest',null,20,0))=2);
+select pg_temp.check('song filter', (select count(*) from public.get_feed('song','latest',null,20,0))=1);
+select pg_temp.check('search by body', (select count(*) from public.get_feed('all','latest','tea',20,0))=1);
+select pg_temp.check('search by song title', (select count(*) from public.get_feed('all','latest','late night',20,0))=1);
+select pg_temp.check('search by author handle', (select count(*) from public.get_feed('all','latest','alice',20,0))=5);
+select pg_temp.check('search with % wildcard is literal', (select count(*) from public.get_feed('all','latest','%',20,0))=0);
+select pg_temp.check('following filter empty before following', (select count(*) from public.get_feed('following','latest',null,20,0))=0);
+select pg_temp.check('pagination offset', (select count(*) from public.get_feed('all','latest',null,2,4))=1);
+
+insert into public.post_likes (post_id,user_id) select id,:B from public.posts where body='Hello world';
+insert into public.comments (post_id,author_id,body) select id,:B,'Nice!' from public.posts where body='Hello world';
+insert into public.bookmarks (post_id,user_id) select id,:B from public.posts where body='Sunny';
+insert into public.poll_votes (post_id, option_id, user_id) select o.post_id, o.id, :B from public.poll_options o where label='Tea';
+select pg_temp.expect_error('second vote on same poll rejected', $$insert into public.poll_votes (post_id, option_id, user_id) select o.post_id, o.id, '22222222-2222-2222-2222-222222222222' from public.poll_options o where label='Coffee'$$);
+select pg_temp.expect_error('vote with option from a different poll rejected', $$insert into public.poll_votes (post_id, option_id, user_id) select p.id, (select id from public.poll_options limit 1), '22222222-2222-2222-2222-222222222222' from public.posts p where body='Hello world'$$);
+select pg_temp.check('vote count updated', (select vote_count from public.poll_options where label='Tea')=1);
+select pg_temp.expect_error('cannot follow yourself', $$insert into public.follows (follower_id, following_id) values ('22222222-2222-2222-2222-222222222222','22222222-2222-2222-2222-222222222222')$$);
+
+insert into public.follows (follower_id, following_id, status) values (:B, :A, 'pending');
+select pg_temp.check('following a public account is instant (client status ignored)', (select status from public.follows where follower_id=:B and following_id=:A)='accepted');
+select pg_temp.check('following filter shows followed account', (select count(*) from public.get_feed('following','latest',null,20,0))=5);
+insert into public.follows (follower_id, following_id, status) values (:B, :C, 'accepted');
+select pg_temp.check('following a private account creates a request (client status ignored)', (select status from public.follows where follower_id=:B and following_id=:C)='pending');
+select pg_temp.check('private posts hidden while pending', (select count(*) from public.posts where author_id=:C)=0);
+select pg_temp.check('requester cannot approve own request', pg_temp.rows_affected($$update public.follows set status='accepted' where follower_id='22222222-2222-2222-2222-222222222222' and following_id='33333333-3333-3333-3333-333333333333'$$)=0);
+
+select pg_temp.act('33333333-3333-3333-3333-333333333333');
+select pg_temp.check('carol gets a follow_request notification', exists(select 1 from public.notifications where kind='follow_request' and actor_id=:B));
+select pg_temp.check('carol approves', pg_temp.rows_affected($$update public.follows set status='accepted' where follower_id='22222222-2222-2222-2222-222222222222' and following_id='33333333-3333-3333-3333-333333333333'$$)=1);
+select pg_temp.check('request notification cleared after approval', not exists(select 1 from public.notifications where kind='follow_request'));
+
+select pg_temp.act('22222222-2222-2222-2222-222222222222');
+select pg_temp.check('approved follower sees private posts', (select count(*) from public.posts where author_id=:C)=1);
+select pg_temp.check('bob notified of acceptance', exists(select 1 from public.notifications where kind='follow_accept'));
+select pg_temp.check('bob sees his own vote', (select count(*) from public.poll_votes)=1);
+select pg_temp.check('bob sees his bookmark', (select count(*) from public.bookmarks)=1);
+
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('alice notified: like, comment (with excerpt), follow', (select count(*) from public.notifications)=3 and exists(select 1 from public.notifications where kind='comment' and excerpt='Nice!'));
+select pg_temp.check('like and comment counters', exists(select 1 from public.posts where body='Hello world' and like_count=1 and comment_count=1));
+select pg_temp.check('others cannot see who voted', (select count(*) from public.poll_votes)=0);
+select pg_temp.check('others cannot see bookmarks', (select count(*) from public.bookmarks)=0);
+select pg_temp.check('alice reads only her settings', (select count(*) from public.user_settings)=1);
+select pg_temp.check('mark all read', pg_temp.rows_affected($$update public.notifications set read_at=now() where read_at is null$$)=3);
+select pg_temp.check('post owner can delete a reply on their post', pg_temp.rows_affected($$delete from public.comments where body='Nice!'$$)=1);
+select pg_temp.check('comment counter decremented', (select comment_count from public.posts where body='Hello world')=0);
+update public.user_settings set notify_likes_replies=false where user_id=:A;
+
+select pg_temp.act('33333333-3333-3333-3333-333333333333');
+insert into public.post_likes (post_id,user_id) select id,:C from public.posts where body='Hello world';
+select pg_temp.expect_error('duplicate like rejected', $$insert into public.post_likes (post_id,user_id) select id,'33333333-3333-3333-3333-333333333333' from public.posts where body='Hello world'$$);
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('likes notification respects the setting', (select count(*) from public.notifications where kind='like')=1);
+select pg_temp.check('like counter = 2', (select like_count from public.posts where body='Hello world')=2);
+
+-- Private -> public approves waiting requests
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+update public.profiles set is_private=true where id=:A;
+insert into public.follows (follower_id, following_id) values (:A, :C);
+select pg_temp.act('33333333-3333-3333-3333-333333333333');
+update public.profiles set is_private=false where id=:C;
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('going public auto-approves pending requests', (select status from public.follows where follower_id=:A and following_id=:C)='accepted');
+update public.profiles set is_private=false where id=:A;
+
+-- Deactivation
+update public.profiles set deactivated_at = now() where id=:A;
+select pg_temp.check('paused user still sees own profile', (select count(*) from public.profiles where id=:A)=1);
+select pg_temp.check('paused user still sees own posts', (select count(*) from public.posts where author_id=:A)=5);
+reset role;
+set role anon;
+select pg_temp.act('');
+select pg_temp.check('anon: paused profile hidden', not exists(select 1 from public.profiles where id=:A));
+select pg_temp.check('anon: paused posts hidden', (select count(*) from public.posts where author_id=:A)=0);
+select pg_temp.check('anon: carol now public, post visible', (select count(*) from public.posts where author_id=:C)=1);
+select pg_temp.check('anon: can read feed', (select count(*) from public.get_feed('all','ranked',null,20,0))=1);
+select pg_temp.check('handle_available: taken', public.handle_available('alice')=false);
+select pg_temp.check('handle_available: free', public.handle_available('newname')=true);
+select pg_temp.check('handle_available: invalid', public.handle_available('Bad Name')=false);
+select pg_temp.expect_error('anon cannot write posts', $$insert into public.posts (author_id,type,body) values ('11111111-1111-1111-1111-111111111111','thought','x')$$);
+select pg_temp.expect_error('anon cannot create polls', $$select public.create_poll('x', array['a','b'])$$);
+select pg_temp.expect_error('anon cannot read digest data', $$select * from public.weekly_digest_batch()$$);
+select pg_temp.expect_error('anon cannot read settings', $$select * from public.user_settings$$);
+reset role;
+set role authenticated;
+select pg_temp.act('22222222-2222-2222-2222-222222222222');
+select pg_temp.expect_error('logged-in users cannot read digest data', $$select * from public.weekly_digest_batch()$$);
+select pg_temp.expect_error('notification helper not callable', $$select public.create_notification('11111111-1111-1111-1111-111111111111','22222222-2222-2222-2222-222222222222','follow')$$);
+reset role;
+
+-- Reactivate alice so the digest has something; service role can read digest
+update public.profiles set deactivated_at = null where id=:A;
+update public.user_settings set weekly_digest = true where user_id=:B;
+set role service_role;
+select pg_temp.check('digest returns bob with posts from people he follows', exists(select 1 from public.weekly_digest_batch() where user_id=:B and jsonb_array_length(posts) >= 1));
+reset role;
+
+-- Storage
+insert into storage.objects (bucket_id, name) values
+ ('post-media','33333333-3333-3333-3333-333333333333/p.jpg'),
+ ('post-media','11111111-1111-1111-1111-111111111111/a.jpg'),
+ ('post-media','weird/notuuid.jpg'),
+ ('avatars','11111111-1111-1111-1111-111111111111/me.jpg');
+update public.profiles set is_private=true where id=:C;
+set role anon;
+select pg_temp.act('');
+select pg_temp.check('anon sees public user media only (no private, no malformed, no avatars rows)', (select string_agg(name, ',') from storage.objects)='11111111-1111-1111-1111-111111111111/a.jpg');
+reset role;
+set role authenticated;
+select pg_temp.act('22222222-2222-2222-2222-222222222222');
+select pg_temp.check('approved follower sees private media', (select count(*) from storage.objects where bucket_id='post-media')=2);
+select pg_temp.expect_error('cannot upload into another user folder', $$insert into storage.objects (bucket_id, name) values ('post-media','11111111-1111-1111-1111-111111111111/evil.jpg')$$);
+select pg_temp.check('can upload into own folder', pg_temp.rows_affected($$insert into storage.objects (bucket_id, name) values ('post-media','22222222-2222-2222-2222-222222222222/ok.jpg')$$)=1);
+select pg_temp.check('cannot delete another user file', pg_temp.rows_affected($$delete from storage.objects where name='11111111-1111-1111-1111-111111111111/a.jpg'$$)=0);
+reset role;
+
+-- Cascades
+delete from auth.users where id=:B;
+select pg_temp.check('deleting a user removes profile, follows, likes', not exists(select 1 from public.profiles where id=:B) and not exists(select 1 from public.follows where follower_id=:B) and not exists(select 1 from public.post_likes where user_id=:B));
+
+-- ---------------------------------------------------------------------------
+-- Moderation
+-- ---------------------------------------------------------------------------
+\set D '''55555555-5555-5555-5555-555555555555'''
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values (:D,'dana@example.com','{"full_name":"Dana","handle":"dana"}', now());
+insert into public.admins (user_id) values (:A);
+
+set role authenticated;
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('non-admin: is_admin() false', public.is_admin() = false);
+select pg_temp.check('user can report a post', pg_temp.rows_affected($$insert into public.reports (post_id, reporter_id, reason, details) select id, '55555555-5555-5555-5555-555555555555', 'copyright', 'my song' from public.posts where body='Vibes'$$)=1);
+select pg_temp.expect_error('same user cannot report twice', $$insert into public.reports (post_id, reporter_id, reason) select id, '55555555-5555-5555-5555-555555555555', 'spam' from public.posts where body='Vibes'$$);
+select pg_temp.expect_error('cannot report as someone else', $$insert into public.reports (post_id, reporter_id, reason) select id, '33333333-3333-3333-3333-333333333333', 'spam' from public.posts where body='Sunny'$$);
+select pg_temp.expect_error('invalid reason rejected', $$insert into public.reports (post_id, reporter_id, reason) select id, '55555555-5555-5555-5555-555555555555', 'boring' from public.posts where body='Sunny'$$);
+select pg_temp.expect_error('cannot pre-resolve own report', $$insert into public.reports (post_id, reporter_id, reason, status) select id, '55555555-5555-5555-5555-555555555555', 'spam', 'dismissed' from public.posts where body='Sunny'$$);
+select pg_temp.check('reporter sees only own reports', (select count(*) from public.reports)=1);
+select pg_temp.check('non-admin cannot dismiss reports', pg_temp.rows_affected($$update public.reports set status='dismissed'$$)=0);
+select pg_temp.check('non-admin cannot delete others posts', pg_temp.rows_affected($$delete from public.posts where body='Sunny'$$)=0);
+select pg_temp.expect_error('admins table not readable via API', $$select * from public.admins$$);
+select pg_temp.expect_error('cannot make yourself admin', $$insert into public.admins (user_id) values ('55555555-5555-5555-5555-555555555555')$$);
+
+select pg_temp.act('33333333-3333-3333-3333-333333333333');
+select pg_temp.expect_error('cannot report your own post', $$insert into public.reports (post_id, reporter_id, reason) select id, '33333333-3333-3333-3333-333333333333', 'spam' from public.posts where author_id='33333333-3333-3333-3333-333333333333'$$);
+insert into public.reports (post_id, reporter_id, reason) select id, :C, 'spam' from public.posts where body='Sunny';
+
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('admin: is_admin() true', public.is_admin());
+select pg_temp.check('admin sees all open reports', (select count(*) from public.reports where status='open')=2);
+select pg_temp.check('admin sees private-account posts for review', (select count(*) from public.posts where author_id=:C)=1);
+select pg_temp.check('admin dismisses a report', pg_temp.rows_affected($$update public.reports set status='dismissed', resolved_at=now() where reason='spam'$$)=1);
+select pg_temp.check('admin removes a reported post', pg_temp.rows_affected($$delete from public.posts where body='Vibes'$$)=1);
+select pg_temp.check('its reports are removed with it', (select count(*) from public.reports where reason='copyright')=0);
+select pg_temp.check('admin can delete another user''s post file', pg_temp.rows_affected($$delete from storage.objects where name='33333333-3333-3333-3333-333333333333/p.jpg'$$)=1);
+reset role;

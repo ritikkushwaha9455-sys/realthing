@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /settings
+Disallow: /notifications
+Disallow: /verify
+Disallow: /admin
+
+Sitemap: https://realfeed.sbs/sitemap.xml

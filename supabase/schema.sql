@@ -1,0 +1,739 @@
+-- =============================================================================
+-- realfeed. database
+-- Run once on a NEW Supabase project: SQL Editor → New query → paste → Run.
+-- (Or let `npm run setup:supabase` do it for you.)
+-- Already ran an earlier version without reports/moderation? Run upgrade-moderation.sql instead.
+--
+-- Make yourself a moderator afterwards (SQL Editor):
+--   insert into public.admins (user_id) select id from public.profiles where handle = 'your_handle';
+--
+-- Every table has Row Level Security. The browser uses the public anon key,
+-- so these policies are what keep people's data safe.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. Tables
+-- -----------------------------------------------------------------------------
+
+-- Public profile (visible to everyone, except deactivated accounts).
+create table public.profiles (
+  id             uuid primary key references auth.users (id) on delete cascade,
+  handle         text not null unique check (handle ~ '^[a-z0-9_]{3,20}$'),
+  display_name   text not null check (char_length(btrim(display_name)) between 1 and 50),
+  bio            text not null default '' check (char_length(bio) <= 160),
+  location       text not null default '' check (char_length(location) <= 60),
+  avatar_url     text check (avatar_url is null or avatar_url ~ '^https://'),
+  is_private     boolean not null default false,
+  deactivated_at timestamptz,
+  created_at     timestamptz not null default now()
+);
+
+-- Private preferences (only the owner can read or change them).
+create table public.user_settings (
+  user_id              uuid primary key references public.profiles (id) on delete cascade,
+  chronological_feed   boolean not null default false,
+  hide_like_counts     boolean not null default false,
+  notify_likes_replies boolean not null default true,
+  weekly_digest        boolean not null default false,
+  updated_at           timestamptz not null default now()
+);
+
+create table public.posts (
+  id            uuid primary key default gen_random_uuid(),
+  author_id     uuid not null,
+  type          text not null check (type in ('thought', 'photo', 'reel', 'song', 'poll')),
+  body          text not null check (char_length(btrim(body)) between 1 and 500),
+  media_path    text,           -- photo, reel video, or song cover image
+  audio_path    text,           -- song MP3
+  song_title    text check (song_title is null or char_length(btrim(song_title)) between 1 and 100),
+  song_artist   text check (song_artist is null or char_length(song_artist) <= 100),
+  like_count    integer not null default 0 check (like_count >= 0),
+  comment_count integer not null default 0 check (comment_count >= 0),
+  created_at    timestamptz not null default now(),
+
+  constraint posts_author_id_fkey foreign key (author_id) references public.profiles (id) on delete cascade,
+  -- Note: every regex test is paired with "is not null", because a CHECK passes when it evaluates to NULL.
+  constraint posts_shape check (
+       (type in ('thought', 'poll') and media_path is null and audio_path is null and song_title is null)
+    or (type = 'photo' and media_path is not null and media_path ~ '\.(jpg|png|webp|gif)$'
+                       and audio_path is null and song_title is null)
+    or (type = 'reel'  and media_path is not null and media_path ~ '\.(mp4|webm)$'
+                       and audio_path is null and song_title is null)
+    or (type = 'song'  and audio_path is not null and audio_path ~ '\.mp3$' and song_title is not null
+                       and (media_path is null or media_path ~ '\.(jpg|png|webp|gif)$'))
+  ),
+  -- Files must live in the author's own storage folder.
+  constraint posts_files_in_author_folder check (
+        (media_path is null or split_part(media_path, '/', 1) = author_id::text)
+    and (audio_path is null or split_part(audio_path, '/', 1) = author_id::text)
+  )
+);
+
+create table public.poll_options (
+  id         uuid primary key default gen_random_uuid(),
+  post_id    uuid not null references public.posts (id) on delete cascade,
+  position   smallint not null check (position between 1 and 4),
+  label      text not null check (char_length(btrim(label)) between 1 and 80),
+  vote_count integer not null default 0 check (vote_count >= 0),
+  unique (post_id, position),
+  unique (post_id, id)
+);
+
+create table public.poll_votes (
+  post_id    uuid not null,
+  option_id  uuid not null,
+  user_id    uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id),
+  foreign key (post_id, option_id) references public.poll_options (post_id, id) on delete cascade
+);
+
+create table public.post_likes (
+  post_id    uuid not null references public.posts (id) on delete cascade,
+  user_id    uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+
+create table public.bookmarks (
+  post_id    uuid not null references public.posts (id) on delete cascade,
+  user_id    uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+
+create table public.comments (
+  id         uuid primary key default gen_random_uuid(),
+  post_id    uuid not null references public.posts (id) on delete cascade,
+  author_id  uuid not null,
+  body       text not null check (char_length(btrim(body)) between 1 and 500),
+  created_at timestamptz not null default now(),
+  constraint comments_author_id_fkey foreign key (author_id) references public.profiles (id) on delete cascade
+);
+
+create table public.follows (
+  follower_id  uuid not null,
+  following_id uuid not null,
+  status       text not null default 'accepted' check (status in ('pending', 'accepted')),
+  created_at   timestamptz not null default now(),
+  primary key (follower_id, following_id),
+  constraint follows_follower_id_fkey foreign key (follower_id) references public.profiles (id) on delete cascade,
+  constraint follows_following_id_fkey foreign key (following_id) references public.profiles (id) on delete cascade,
+  constraint follows_not_self check (follower_id <> following_id)
+);
+
+create table public.notifications (
+  id           uuid primary key default gen_random_uuid(),
+  recipient_id uuid not null,
+  actor_id     uuid not null,
+  kind         text not null check (kind in ('like', 'comment', 'follow', 'follow_request', 'follow_accept')),
+  post_id      uuid references public.posts (id) on delete cascade,
+  excerpt      text,
+  read_at      timestamptz,
+  created_at   timestamptz not null default now(),
+  constraint notifications_recipient_id_fkey foreign key (recipient_id) references public.profiles (id) on delete cascade,
+  constraint notifications_actor_id_fkey foreign key (actor_id) references public.profiles (id) on delete cascade
+);
+
+-- Moderators. Managed only from the Supabase SQL Editor (no API access at all).
+create table public.admins (
+  user_id    uuid primary key references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+-- Reports people send about posts. Reviewed by admins on /admin.
+create table public.reports (
+  id          uuid primary key default gen_random_uuid(),
+  post_id     uuid not null references public.posts (id) on delete cascade,
+  reporter_id uuid not null,
+  reason      text not null check (reason in ('spam', 'harassment', 'hate', 'nudity', 'violence', 'copyright', 'privacy', 'other')),
+  details     text not null default '' check (char_length(details) <= 500),
+  status      text not null default 'open' check (status in ('open', 'dismissed')),
+  created_at  timestamptz not null default now(),
+  resolved_at timestamptz,
+  constraint reports_reporter_id_fkey foreign key (reporter_id) references public.profiles (id) on delete cascade,
+  unique (post_id, reporter_id)
+);
+
+create index posts_created_at_idx         on public.posts (created_at desc);
+create index posts_author_created_idx     on public.posts (author_id, created_at desc);
+create index comments_post_created_idx    on public.comments (post_id, created_at);
+create index post_likes_user_idx          on public.post_likes (user_id);
+create index bookmarks_user_created_idx   on public.bookmarks (user_id, created_at desc);
+create index poll_votes_user_idx          on public.poll_votes (user_id);
+create index follows_following_idx        on public.follows (following_id, status);
+create index notifications_recipient_idx  on public.notifications (recipient_id, created_at desc);
+create index reports_open_idx             on public.reports (status, created_at desc);
+-- One like/follow notification per actor and post; comments can repeat.
+create unique index notifications_dedupe_idx
+  on public.notifications (recipient_id, actor_id, kind, post_id) nulls not distinct
+  where kind <> 'comment';
+
+-- -----------------------------------------------------------------------------
+-- 2. Helper functions
+-- -----------------------------------------------------------------------------
+
+-- Can the current viewer see this author's posts?
+-- Yes if it's you, or the account is active and either public or you're an approved follower.
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.admins where user_id = (select auth.uid()));
+$$;
+
+create or replace function public.can_view_author(target uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select target = (select auth.uid())
+      or public.is_admin()
+      or exists (
+           select 1 from public.profiles pr
+           where pr.id = target
+             and pr.deactivated_at is null
+             and (
+                  not pr.is_private
+               or exists (
+                    select 1 from public.follows f
+                    where f.following_id = target
+                      and f.follower_id = (select auth.uid())
+                      and f.status = 'accepted')));
+$$;
+
+create or replace function public.handle_available(p_handle text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_handle ~ '^[a-z0-9_]{3,20}$'
+     and not exists (select 1 from public.profiles where handle = p_handle);
+$$;
+
+-- Creates a notification unless it's your own action or the person turned that kind off.
+create or replace function public.create_notification(
+  p_recipient uuid, p_actor uuid, p_kind text, p_post uuid default null, p_excerpt text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_recipient is null or p_recipient = p_actor then
+    return;
+  end if;
+  if p_kind in ('like', 'comment') and not coalesce(
+       (select s.notify_likes_replies from public.user_settings s where s.user_id = p_recipient), true) then
+    return;
+  end if;
+  insert into public.notifications (recipient_id, actor_id, kind, post_id, excerpt)
+  values (p_recipient, p_actor, p_kind, p_post, left(p_excerpt, 120))
+  on conflict do nothing;
+end;
+$$;
+revoke execute on function public.create_notification(uuid, uuid, text, uuid, text) from public, anon, authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 3. Triggers
+-- -----------------------------------------------------------------------------
+
+-- New account → profile with a unique handle + default settings.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  meta      jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+  wanted    text  := lower(coalesce(meta ->> 'handle', ''));
+  base      text;
+  candidate text;
+  name      text;
+  avatar    text;
+begin
+  if wanted ~ '^[a-z0-9_]{3,20}$' and not exists (select 1 from public.profiles where handle = wanted) then
+    candidate := wanted;
+  else
+    base := left(regexp_replace(lower(coalesce(
+              nullif(wanted, ''),
+              nullif(split_part(new.email, '@', 1), ''),
+              'member')), '[^a-z0-9_]', '', 'g'), 15);
+    if char_length(base) < 3 then
+      base := rpad(base, 3, '0');
+    end if;
+    candidate := base;
+    while exists (select 1 from public.profiles where handle = candidate) loop
+      candidate := base || '_' || (floor(random() * 9000) + 1000)::int;
+    end loop;
+  end if;
+
+  name := left(coalesce(
+            nullif(btrim(meta ->> 'full_name'), ''),
+            nullif(btrim(meta ->> 'name'), ''),
+            nullif(split_part(new.email, '@', 1), ''),
+            'New member'), 50);
+  avatar := coalesce(meta ->> 'avatar_url', meta ->> 'picture');
+  if avatar !~ '^https://' then
+    avatar := null;
+  end if;
+
+  insert into public.profiles (id, handle, display_name, avatar_url)
+  values (new.id, candidate, name, avatar);
+  insert into public.user_settings (user_id) values (new.id);
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Likes: keep like_count in sync and notify the author.
+create or replace function public.on_post_like()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  author uuid;
+begin
+  if tg_op = 'INSERT' then
+    update public.posts set like_count = like_count + 1 where id = new.post_id returning author_id into author;
+    perform public.create_notification(author, new.user_id, 'like', new.post_id);
+  else
+    update public.posts set like_count = greatest(like_count - 1, 0) where id = old.post_id;
+  end if;
+  return null;
+end;
+$$;
+
+create trigger post_likes_count
+  after insert or delete on public.post_likes
+  for each row execute function public.on_post_like();
+
+-- Comments: keep comment_count in sync and notify the author.
+create or replace function public.on_comment()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  author uuid;
+begin
+  if tg_op = 'INSERT' then
+    update public.posts set comment_count = comment_count + 1 where id = new.post_id returning author_id into author;
+    perform public.create_notification(author, new.author_id, 'comment', new.post_id, new.body);
+  else
+    update public.posts set comment_count = greatest(comment_count - 1, 0) where id = old.post_id;
+  end if;
+  return null;
+end;
+$$;
+
+create trigger comments_count
+  after insert or delete on public.comments
+  for each row execute function public.on_comment();
+
+-- Poll votes: keep vote_count in sync (votes themselves stay private).
+create or replace function public.on_poll_vote()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    update public.poll_options set vote_count = vote_count + 1 where id = new.option_id;
+  else
+    update public.poll_options set vote_count = greatest(vote_count - 1, 0) where id = old.option_id;
+  end if;
+  return null;
+end;
+$$;
+
+create trigger poll_votes_count
+  after insert or delete on public.poll_votes
+  for each row execute function public.on_poll_vote();
+
+-- Follows: private accounts get a request, public accounts an instant follow.
+create or replace function public.before_follow()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.status := case
+      when (select is_private from public.profiles where id = new.following_id) then 'pending'
+      else 'accepted'
+    end;
+    new.created_at := now();
+  elsif new.follower_id <> old.follower_id or new.following_id <> old.following_id then
+    raise exception 'A follow cannot be moved to other people.';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger follows_before
+  before insert or update on public.follows
+  for each row execute function public.before_follow();
+
+create or replace function public.after_follow()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    perform public.create_notification(
+      new.following_id, new.follower_id,
+      case when new.status = 'pending' then 'follow_request' else 'follow' end);
+  elsif tg_op = 'UPDATE' and old.status = 'pending' and new.status = 'accepted' then
+    delete from public.notifications
+      where recipient_id = new.following_id and actor_id = new.follower_id and kind = 'follow_request';
+    perform public.create_notification(new.follower_id, new.following_id, 'follow_accept');
+  elsif tg_op = 'DELETE' and old.status = 'pending' then
+    delete from public.notifications
+      where recipient_id = old.following_id and actor_id = old.follower_id and kind = 'follow_request';
+  end if;
+  return null;
+end;
+$$;
+
+create trigger follows_after
+  after insert or update or delete on public.follows
+  for each row execute function public.after_follow();
+
+-- Making an account public approves everyone who was waiting.
+create or replace function public.on_privacy_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.is_private and not new.is_private then
+    update public.follows set status = 'accepted'
+      where following_id = new.id and status = 'pending';
+  end if;
+  return null;
+end;
+$$;
+
+create trigger profiles_privacy_change
+  after update of is_private on public.profiles
+  for each row execute function public.on_privacy_change();
+
+-- -----------------------------------------------------------------------------
+-- 4. RPC functions used by the app
+-- -----------------------------------------------------------------------------
+
+-- Home feed: filters, search, and either "For you" (ranked) or chronological order.
+-- Runs as the caller, so Row Level Security still decides what they can see.
+create or replace function public.get_feed(
+  p_filter text default 'all',
+  p_order  text default 'ranked',
+  p_query  text default null,
+  p_limit  integer default 20,
+  p_offset integer default 0
+)
+returns setof public.posts
+language sql
+stable
+set search_path = ''
+as $$
+  with q as (
+    select nullif(btrim(p_query), '') as term
+  ), pattern as (
+    select '%' || replace(replace(replace(term, '\', '\\'), '%', '\%'), '_', '\_') || '%' as like_term
+    from q
+  )
+  select p.*
+  from public.posts p
+  join public.profiles a on a.id = p.author_id
+  cross join pattern
+  where (
+          p_filter = 'all'
+       or (p_filter = 'following' and (
+             p.author_id = (select auth.uid())
+          or exists (select 1 from public.follows f
+                     where f.follower_id = (select auth.uid())
+                       and f.following_id = p.author_id
+                       and f.status = 'accepted')))
+       or (p_filter = 'thought' and p.type in ('thought', 'poll'))
+       or (p_filter in ('photo', 'reel', 'song') and p.type = p_filter)
+        )
+    and (
+          pattern.like_term is null
+       or p.body ilike pattern.like_term
+       or p.song_title ilike pattern.like_term
+       or a.display_name ilike pattern.like_term
+       or a.handle ilike pattern.like_term
+        )
+  order by
+    case when p_order = 'ranked'
+         then (p.like_count + 2 * p.comment_count + 1)
+              / power(extract(epoch from (now() - p.created_at)) / 3600 + 2, 1.5)
+    end desc nulls last,
+    p.created_at desc
+  limit least(greatest(p_limit, 1), 50)
+  offset greatest(p_offset, 0);
+$$;
+
+-- Creates a poll and its options in one transaction.
+create or replace function public.create_poll(p_question text, p_options text[])
+returns uuid
+language plpgsql
+set search_path = ''
+as $$
+declare
+  new_id uuid;
+  total  integer := coalesce(array_length(p_options, 1), 0);
+begin
+  if total < 2 or total > 4 then
+    raise exception 'A poll needs between 2 and 4 options.';
+  end if;
+  insert into public.posts (author_id, type, body)
+  values ((select auth.uid()), 'poll', p_question)
+  returning id into new_id;
+  for i in 1..total loop
+    insert into public.poll_options (post_id, position, label)
+    values (new_id, i, btrim(p_options[i]));
+  end loop;
+  return new_id;
+end;
+$$;
+revoke execute on function public.create_poll(text, text[]) from public, anon;
+grant execute on function public.create_poll(text, text[]) to authenticated;
+
+-- Weekly digest data, used only by the weekly-digest Edge Function (service role).
+create or replace function public.weekly_digest_batch()
+returns table (user_id uuid, email text, display_name text, posts jsonb)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select pr.id, u.email::text, pr.display_name,
+         (select jsonb_agg(x)
+            from (select p.id, p.type, left(p.body, 140) as body, a.display_name as author, a.handle
+                    from public.posts p
+                    join public.profiles a on a.id = p.author_id
+                    join public.follows f on f.following_id = p.author_id
+                                         and f.follower_id = pr.id
+                                         and f.status = 'accepted'
+                   where p.created_at > now() - interval '7 days'
+                     and a.deactivated_at is null
+                   order by p.like_count + 2 * p.comment_count desc, p.created_at desc
+                   limit 5) x) as posts
+    from public.profiles pr
+    join public.user_settings s on s.user_id = pr.id
+    join auth.users u on u.id = pr.id
+   where s.weekly_digest
+     and pr.deactivated_at is null
+     and u.email is not null
+     and u.email_confirmed_at is not null;
+$$;
+revoke execute on function public.weekly_digest_batch() from public, anon, authenticated;
+grant execute on function public.weekly_digest_batch() to service_role;
+
+-- -----------------------------------------------------------------------------
+-- 5. Row Level Security
+-- -----------------------------------------------------------------------------
+
+alter table public.profiles      enable row level security;
+alter table public.user_settings enable row level security;
+alter table public.posts         enable row level security;
+alter table public.poll_options  enable row level security;
+alter table public.poll_votes    enable row level security;
+alter table public.post_likes    enable row level security;
+alter table public.bookmarks     enable row level security;
+alter table public.comments      enable row level security;
+alter table public.follows       enable row level security;
+alter table public.notifications enable row level security;
+alter table public.admins        enable row level security; -- no policies: invisible to the API
+alter table public.reports       enable row level security;
+
+-- Profiles
+create policy "Active profiles are public"
+  on public.profiles for select to anon, authenticated
+  using (deactivated_at is null or id = (select auth.uid()));
+create policy "People edit their own profile"
+  on public.profiles for update to authenticated
+  using (id = (select auth.uid())) with check (id = (select auth.uid()));
+
+-- Settings
+create policy "People read their own settings"
+  on public.user_settings for select to authenticated using (user_id = (select auth.uid()));
+create policy "People change their own settings"
+  on public.user_settings for update to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- Posts
+create policy "Posts follow the author's privacy"
+  on public.posts for select to anon, authenticated using (public.can_view_author(author_id));
+create policy "People post as themselves"
+  on public.posts for insert to authenticated with check (author_id = (select auth.uid()));
+create policy "People delete their own posts; admins delete any"
+  on public.posts for delete to authenticated using (author_id = (select auth.uid()) or public.is_admin());
+
+-- Poll options
+create policy "Poll options follow the post"
+  on public.poll_options for select to anon, authenticated
+  using (exists (select 1 from public.posts p where p.id = post_id));
+create policy "Authors add options to their own polls"
+  on public.poll_options for insert to authenticated
+  with check (exists (select 1 from public.posts p
+                      where p.id = post_id and p.author_id = (select auth.uid()) and p.type = 'poll'));
+
+-- Poll votes (private: counts are public through poll_options.vote_count)
+create policy "People see their own votes"
+  on public.poll_votes for select to authenticated using (user_id = (select auth.uid()));
+create policy "People vote on polls they can see"
+  on public.poll_votes for insert to authenticated
+  with check (user_id = (select auth.uid())
+              and exists (select 1 from public.posts p where p.id = post_id and p.type = 'poll'));
+
+-- Likes
+create policy "Likes on visible posts are public"
+  on public.post_likes for select to anon, authenticated
+  using (exists (select 1 from public.posts p where p.id = post_id));
+create policy "People like visible posts as themselves"
+  on public.post_likes for insert to authenticated
+  with check (user_id = (select auth.uid()) and exists (select 1 from public.posts p where p.id = post_id));
+create policy "People remove their own likes"
+  on public.post_likes for delete to authenticated using (user_id = (select auth.uid()));
+
+-- Bookmarks
+create policy "People see their own saved posts"
+  on public.bookmarks for select to authenticated using (user_id = (select auth.uid()));
+create policy "People save visible posts"
+  on public.bookmarks for insert to authenticated
+  with check (user_id = (select auth.uid()) and exists (select 1 from public.posts p where p.id = post_id));
+create policy "People remove their own saved posts"
+  on public.bookmarks for delete to authenticated using (user_id = (select auth.uid()));
+
+-- Comments
+create policy "Comments on visible posts are visible"
+  on public.comments for select to anon, authenticated
+  using (exists (select 1 from public.posts p where p.id = post_id)
+         and exists (select 1 from public.profiles pr where pr.id = author_id));
+create policy "People reply to visible posts as themselves"
+  on public.comments for insert to authenticated
+  with check (author_id = (select auth.uid()) and exists (select 1 from public.posts p where p.id = post_id));
+create policy "Authors and post owners delete replies"
+  on public.comments for delete to authenticated
+  using (author_id = (select auth.uid())
+         or public.is_admin()
+         or exists (select 1 from public.posts p where p.id = post_id and p.author_id = (select auth.uid())));
+
+-- Follows
+create policy "Accepted follows are public; requests are private"
+  on public.follows for select to anon, authenticated
+  using (status = 'accepted'
+         or follower_id = (select auth.uid())
+         or following_id = (select auth.uid()));
+create policy "People follow as themselves"
+  on public.follows for insert to authenticated with check (follower_id = (select auth.uid()));
+create policy "People approve requests sent to them"
+  on public.follows for update to authenticated
+  using (following_id = (select auth.uid()))
+  with check (following_id = (select auth.uid()) and status = 'accepted');
+create policy "Either side can end a follow"
+  on public.follows for delete to authenticated
+  using (follower_id = (select auth.uid()) or following_id = (select auth.uid()));
+
+-- Notifications
+create policy "People read their own notifications"
+  on public.notifications for select to authenticated using (recipient_id = (select auth.uid()));
+create policy "People mark their own notifications read"
+  on public.notifications for update to authenticated
+  using (recipient_id = (select auth.uid())) with check (recipient_id = (select auth.uid()));
+create policy "People clear their own notifications"
+  on public.notifications for delete to authenticated using (recipient_id = (select auth.uid()));
+
+
+-- Reports
+create policy "People report posts they can see"
+  on public.reports for insert to authenticated
+  with check (reporter_id = (select auth.uid())
+              and status = 'open'
+              and exists (select 1 from public.posts p where p.id = post_id and p.author_id <> (select auth.uid())));
+create policy "Reporters see their reports; admins see all"
+  on public.reports for select to authenticated
+  using (reporter_id = (select auth.uid()) or public.is_admin());
+create policy "Admins resolve reports"
+  on public.reports for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- -----------------------------------------------------------------------------
+-- 6. Storage
+-- -----------------------------------------------------------------------------
+
+-- Post files are PRIVATE: the app gets short-lived signed links, and only people
+-- allowed to see the author's posts can get one (protects private accounts).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('post-media', 'post-media', false, 52428800,
+        array['image/jpeg', 'image/png', 'image/webp', 'image/gif',
+              'video/mp4', 'video/webm', 'audio/mpeg'])
+on conflict (id) do nothing;
+
+-- Avatars are public.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', true, 2097152,
+        array['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+on conflict (id) do nothing;
+
+create policy "Post files follow the author's privacy"
+  on storage.objects for select to anon, authenticated
+  using (bucket_id = 'post-media'
+         and case when (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'
+                  then public.can_view_author(((storage.foldername(name))[1])::uuid)
+                  else false
+             end);
+create policy "People upload post files to their own folder"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'post-media' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "People delete their own post files; admins delete any"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'post-media'
+         and ((storage.foldername(name))[1] = (select auth.uid())::text or public.is_admin()));
+
+create policy "People upload their own avatar"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "People read their own avatar files"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "People delete their own avatar"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- -----------------------------------------------------------------------------
+-- 7. API access (Row Level Security above still decides which rows)
+-- -----------------------------------------------------------------------------
+
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles, public.posts, public.poll_options, public.post_likes,
+                public.comments, public.follows to anon;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on function public.get_feed(text, text, text, integer, integer) to anon, authenticated;
+grant execute on function public.handle_available(text) to anon, authenticated;
+grant execute on function public.can_view_author(uuid) to anon, authenticated;
+grant execute on function public.is_admin() to anon, authenticated;
+revoke all on public.admins from anon, authenticated;

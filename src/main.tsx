@@ -1,0 +1,30 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import { App } from './App';
+import { ScrollToTop } from './components/layout/ScrollToTop';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
+import { isSupabaseConfigured } from './lib/supabase';
+import { ConfigMissing } from './pages/ConfigMissing';
+import './index.css';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <ErrorBoundary>
+      {isSupabaseConfigured ? (
+        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <ScrollToTop />
+          <ToastProvider>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </ToastProvider>
+        </BrowserRouter>
+      ) : (
+        <ConfigMissing />
+      )}
+    </ErrorBoundary>
+  </StrictMode>,
+);
