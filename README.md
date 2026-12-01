@@ -64,7 +64,7 @@ Sections 5–10 below are the same steps done by hand, if you prefer.
 | `/u/:handle` | *New, same style* | Anyone's profile, follow/requested/following, private lock |
 | `/post/:id` | *New, same style* | One post with replies (comments) |
 | `/guidelines` | *New, same style* | Community guidelines |
-| `/admin` | *New, same style* | Moderation queue (moderators only): keep or remove reported posts |
+| `/admin` | *New, same style* | Admin dashboard (admins only): numbers, members with last login, reports |
 
 Post types: thought, photo, reel (MP4/WebM), song (MP3 + optional cover), poll (2–4 options).
 Every post has a **Report** flag (spam, harassment, hate, nudity, violence, copyright, private information, other).
@@ -101,7 +101,7 @@ realthing/
 │   ├── cron.sql                   Weekly digest schedule
 │   ├── email-templates/           Code emails in the realfeed style
 │   ├── functions/weekly-digest/   Edge Function (Deno) that emails via Resend
-│   └── tests/                     97 database behaviour tests (local Postgres only)
+│   └── tests/                     114 database behaviour tests (local Postgres only)
 ├── index.html                     SEO + Open Graph tags
 ├── tailwind.config.js             Stitch design tokens + system font stack
 └── vite.config.ts
@@ -202,9 +202,17 @@ select vault.create_secret('PASTE-THE-CRON_SECRET', 'digest_cron_secret');
 Invoke-RestMethod -Method Post -Uri "https://YOUR-PROJECT-REF.supabase.co/functions/v1/weekly-digest" -Headers @{ "x-cron-secret" = $CRON_SECRET }
 ```
 
-## 8b. Moderation
+## 8b. Admin dashboard and moderation
 
-Reports from the flag button land on **/admin**. Only moderators can open it.
+**/admin** (sidebar → Dashboard) is only visible to admins and has three tabs:
+
+- **Overview:** members (today / this week), logins today, active this week, posts, likes, replies, open reports, 14-day charts of new members and posts, Google vs email sign-ins, recent logins and newest members.
+- **Users:** every member with email, sign-in method, join date, last login time and post count; searchable.
+- **Reports:** posts reported with the flag button.
+
+Setting it up on an existing database: run `supabase/upgrade-admin-dashboard.sql` once in the SQL Editor (it also makes the first account an admin if there is none yet).
+
+Reports from the flag button land on the Reports tab.
 
 - Make yourself a moderator: sign up on the site, then run `npm run setup:supabase` and enter your handle at the last step. Or in the Supabase SQL Editor:
   ```sql
@@ -282,7 +290,7 @@ Every push to the branch deploys automatically after that.
 What was checked before delivery:
 
 - **TypeScript:** `tsc --noEmit` — 0 errors. **Production build:** passes.
-- **Database:** `supabase/schema.sql` run on PostgreSQL 16 with a Supabase-like stub; **97/97** behaviour tests pass (sign-up profiles and unique handles, RLS on every table, private accounts and follow requests, polls, counters, notifications and the notification setting, paused accounts, storage folders, digest permissions, reports and moderators). The same 97 pass on an older database upgraded with `upgrade-moderation.sql` (run twice).
+- **Database:** `supabase/schema.sql` run on PostgreSQL 16 with a Supabase-like stub; **114/114** behaviour tests pass (sign-up profiles and unique handles, RLS on every table, private accounts and follow requests, polls, counters, notifications and the notification setting, paused accounts, storage folders, digest permissions, reports and moderators). The same 97 pass on an older database upgraded with `upgrade-moderation.sql` (run twice).
 - **Browser (Chromium, mocked Supabase API, GitHub-Pages-like server):** all 14 routes at 1280 px, plus mobile (390 px) and tablet (820 px) views — correct titles, **no horizontal scrolling, no console errors**; refresh on `/settings`, `/login` etc. works, and `/u/…`, `/post/…` load through `404.html`.
 - **Interactions:** 29/29 pass (like, save, poll vote, song/reel playback one-at-a-time, tabs, live search, composer validation, Esc to close, settings switches, private profile, mobile menu, login redirects, handle availability, code cooldown, password reset steps). Open-redirect attempts (`next=//evil.com`, `https://…`, `/\…`) all stay on the site.
 - **Moderation (browser):** 11/11 — report needs a reason, sends reason + details, owners see Delete and others see Report, admin queue groups and sorts reports, Keep and Remove work.

@@ -21,7 +21,7 @@ const ROUTES = [
   { path: 'profile', title: 'My profile · realfeed.', description: 'Your moments, thoughts and saved posts on realfeed.', noindex: true },
   { path: 'settings', title: 'Settings · realfeed.', description: 'Manage your identity, privacy, and how realfeed. feels.', noindex: true },
   { path: 'notifications', title: 'Activity · realfeed.', description: 'Likes, replies, follows and follow requests.', noindex: true },
-  { path: 'admin', title: 'Moderation · realfeed.', description: 'Review reported posts.', noindex: true },
+  { path: 'admin', title: 'Dashboard · realfeed.', description: 'Members, activity and reports.', noindex: true },
   { path: 'guidelines', title: 'Community guidelines · realfeed.', description: 'How we keep realfeed. real, kind and safe.', sitemap: true },
 ];
 

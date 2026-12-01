@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (97 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (114 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -213,4 +213,34 @@ select pg_temp.check('admin dismisses a report', pg_temp.rows_affected($$update 
 select pg_temp.check('admin removes a reported post', pg_temp.rows_affected($$delete from public.posts where body='Vibes'$$)=1);
 select pg_temp.check('its reports are removed with it', (select count(*) from public.reports where reason='copyright')=0);
 select pg_temp.check('admin can delete another user''s post file', pg_temp.rows_affected($$delete from storage.objects where name='33333333-3333-3333-3333-333333333333/p.jpg'$$)=1);
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Admin dashboard
+-- ---------------------------------------------------------------------------
+update auth.users set raw_app_meta_data = '{"providers":["google"]}', last_sign_in_at = now() where id = :C;
+update auth.users set last_sign_in_at = now() - interval '2 days' where id = :A;
+set role authenticated;
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.expect_error('non-admin cannot read dashboard numbers', $$select public.admin_stats('Asia/Kolkata')$$);
+select pg_temp.expect_error('non-admin cannot list users and emails', $$select * from public.admin_users()$$);
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('dashboard: member total', (public.admin_stats('Asia/Kolkata') ->> 'users_total')::int = 4);
+select pg_temp.check('dashboard: Google vs email split', (s ->> 'google_users')::int = 1 and (s ->> 'email_users')::int = 3) from (select public.admin_stats('Asia/Kolkata') s) x;
+select pg_temp.check('dashboard: logged in today', (public.admin_stats('Asia/Kolkata') ->> 'logins_today')::int = 1);
+select pg_temp.check('dashboard: active this week', (public.admin_stats('Asia/Kolkata') ->> 'active_7d')::int = 2);
+select pg_temp.check('dashboard: 14 days of chart data', jsonb_array_length(s -> 'signups_by_day') = 14 and jsonb_array_length(s -> 'posts_by_day') = 14) from (select public.admin_stats('Asia/Kolkata') s) x;
+select pg_temp.check('dashboard: today''s signups in the chart', ((public.admin_stats('Asia/Kolkata') -> 'signups_by_day' -> 13) ->> 'count')::int = 4);
+select pg_temp.check('dashboard: posts by type', (public.admin_stats('UTC') -> 'posts_by_type' ->> 'thought')::int >= 1);
+select pg_temp.check('dashboard: unknown time zone falls back to UTC', public.admin_stats('Not/AZone') ->> 'timezone' = 'UTC');
+select pg_temp.check('users list: email + sign-in method', exists (select 1 from public.admin_users() where handle = 'carol' and email = 'carol@example.com' and providers = array['google']));
+select pg_temp.check('users list: most recent login first', (select handle from public.admin_users() limit 1) = 'carol');
+select pg_temp.check('users list: search by email', (select count(*) from public.admin_users('dana@')) = 1);
+select pg_temp.check('users list: % in search is literal', (select count(*) from public.admin_users('%')) = 0);
+select pg_temp.check('users list: marks admins', (select is_admin from public.admin_users('alice') limit 1));
+select pg_temp.check('users list: newest order + limit', (select count(*) from public.admin_users(null, 'newest', 2, 0)) = 2);
+reset role;
+set role anon;
+select pg_temp.act('');
+select pg_temp.expect_error('logged-out visitors cannot call the dashboard', $$select public.admin_stats()$$);
 reset role;

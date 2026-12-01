@@ -65,8 +65,8 @@ export function Sidebar({ open }: { open: boolean }) {
             </NavLink>
             {isAdmin && (
               <NavLink to="/admin" className="nav-item-quiet">
-                <Icon name="shield_person" className="text-[19px]" />
-                Moderation
+                <Icon name="dashboard" className="text-[19px]" />
+                Dashboard
               </NavLink>
             )}
             <button type="button" onClick={logOut} className="nav-item-quiet font-label text-label-lg text-accent">
