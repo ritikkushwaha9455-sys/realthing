@@ -13,7 +13,6 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { usePostList } from '../hooks/usePostList';
 import { FEED_FILTERS, parseFeedFilter } from '../lib/feed-filters';
-import { pluralize } from '../lib/format';
 import { countNewPosts, fetchFeed } from '../services/posts';
 
 export function HomePage() {
@@ -40,7 +39,6 @@ export function HomePage() {
     }
   }), [onPostCreated, feed.prependPost, filter]);
 
-  const count = feed.posts.length;
 
   // "↑ New posts": check for newer posts every 45 seconds and when the tab comes back into view.
   const [newCount, setNewCount] = useState(0);
@@ -122,32 +120,15 @@ export function HomePage() {
 
       <SuggestedFollows />
 
-      <div className="flex flex-wrap items-center justify-between gap-md pt-xs">
-        <nav aria-label="Feed filters" className="no-scrollbar -mx-md flex min-w-0 max-w-[calc(100%+2rem)] items-center gap-xs overflow-x-auto whitespace-nowrap px-md sm:mx-0 sm:max-w-full sm:flex-wrap sm:px-0">
-          {FEED_FILTERS.map((item) => {
-            const next = new URLSearchParams(params);
-            if (item.value === 'all') next.delete('tab');
-            else next.set('tab', item.value);
-            const search = next.toString();
-            return (
-              <Link
-                key={item.value}
-                to={search ? `/?${search}` : '/'}
-                replace
-                aria-current={filter === item.value ? 'page' : undefined}
-                className="tab-pill"
-              >
-                {item.tabLabel}
-              </Link>
-            );
-          })}
-        </nav>
-        {feed.status === 'ready' && (
-          <p aria-live="polite" className="font-body text-body-sm tabular-nums text-on-surface-variant">
-            {count} little {pluralize(count, 'piece', 'pieces')} of life{feed.hasMore ? ' so far' : ''}
-          </p>
-        )}
-      </div>
+      {filter !== 'all' && (
+        <div className="flex items-center justify-between gap-sm">
+          <h2 className="font-title text-title-lg text-on-surface">{FEED_FILTERS.find((item) => item.value === filter)?.sidebarLabel}</h2>
+          <Link to="/" className="pill-outline py-1.5">
+            <Icon name="close" className="text-[16px]" />
+            Show everything
+          </Link>
+        </div>
+      )}
 
       {needsLogin ? (
         <StatusCard

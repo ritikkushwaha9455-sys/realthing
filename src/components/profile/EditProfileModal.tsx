@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../lib/errors';
@@ -7,6 +7,8 @@ import { updateProfile, uploadAvatar } from '../../services/profiles';
 import type { Profile } from '../../types/models';
 import { FormAlert } from '../auth/FormAlert';
 import { Avatar } from '../ui/Avatar';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 
 interface EditProfileModalProps {
@@ -20,11 +22,17 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
   const { user, setProfile } = useAuth();
   const { toast } = useToast();
   const ids = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const pencilRef = useRef<HTMLButtonElement>(null);
+
   const [name, setName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
-  const [location, setLocation] = useState(profile.location);
-  const [avatar, setAvatar] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState(profile.avatarUrl);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [viewing, setViewing] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -32,25 +40,70 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
     if (!open) return;
     setName(profile.displayName);
     setBio(profile.bio);
-    setLocation(profile.location);
-    setAvatar(null);
+    setAvatarUrl(profile.avatarUrl);
     setError(null);
+    setMenuOpen(false);
   }, [open, profile]);
 
+  // Close the photo menu on outside click or Esc; focus its first item when it opens.
   useEffect(() => {
-    if (!avatar) {
-      setPreview(null);
+    if (!menuOpen) return;
+    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')?.focus();
+    const onPointer = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node) && !pencilRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        event.preventDefault();
+        setMenuOpen(false);
+        pencilRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [menuOpen]);
+
+  function applySaved(saved: Profile) {
+    setAvatarUrl(saved.avatarUrl);
+    setProfile(saved);
+    onSaved(saved);
+  }
+
+  async function uploadPhoto(file: File | null) {
+    if (!file || !user) return;
+    const problem = fileProblem('avatar', file);
+    if (problem) {
+      setError(problem);
       return;
     }
-    const url = URL.createObjectURL(avatar);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [avatar]);
+    setError(null);
+    setPhotoBusy(true);
+    try {
+      const url = await uploadAvatar(user.id, file);
+      applySaved(await updateProfile(user.id, { avatarUrl: url }));
+      toast('Profile photo updated');
+    } catch (failure) {
+      setError(errorMessage(failure, 'Your photo didn’t upload. Try again.'));
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
 
-  function pickAvatar(file: File | null) {
-    const problem = fileProblem('avatar', file);
-    setError(problem);
-    setAvatar(problem ? null : file);
+  async function removePhoto() {
+    if (!user) return;
+    try {
+      // Only the profile's reference is cleared; the stored file itself is kept.
+      applySaved(await updateProfile(user.id, { avatarUrl: null }));
+      setConfirmRemove(false);
+      toast('Profile photo removed');
+    } catch (failure) {
+      setError(errorMessage(failure, 'Your photo couldn’t be removed. Try again.'));
+    }
   }
 
   async function submit(event: FormEvent) {
@@ -63,10 +116,7 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
     setBusy(true);
     setError(null);
     try {
-      const avatarUrl = avatar ? await uploadAvatar(user.id, avatar) : undefined;
-      const saved = await updateProfile(user.id, { displayName: name, bio, location, avatarUrl });
-      setProfile(saved);
-      onSaved(saved);
+      applySaved(await updateProfile(user.id, { displayName: name, bio }));
       onClose();
       toast('Profile updated');
     } catch (failure) {
@@ -76,76 +126,146 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
     }
   }
 
+  const menuItem =
+    'flex w-full items-center gap-sm px-md py-2.5 text-left font-body text-body-md text-on-surface transition-colors duration-state-change hover:bg-surface-secondary focus-visible:bg-surface-secondary focus-visible:outline-none disabled:opacity-40';
+
   return (
-    <Modal open={open} onClose={onClose} title="Edit profile" locked={busy}>
-      <form onSubmit={submit} noValidate className="flex flex-col gap-md">
-        <div className="flex items-center gap-md">
-          <div className="h-16 w-16 overflow-hidden rounded-full border border-outline-variant">
-            <Avatar name={name || profile.displayName} url={preview ?? profile.avatarUrl} className="h-full w-full" textClassName="text-title-md" />
-          </div>
-          <div className="field flex-1">
-            <label htmlFor={`${ids}-avatar`} className="field-label">
-              Profile photo
-            </label>
+    <>
+      <Modal open={open} onClose={onClose} title="Edit profile" locked={busy || photoBusy}>
+        <form onSubmit={submit} noValidate className="flex flex-col gap-md">
+          <div className="flex flex-col items-center gap-xs py-xs">
+            <div className="relative">
+              <div className="h-24 w-24 overflow-hidden rounded-full border border-outline-variant">
+                <Avatar name={name || profile.displayName} url={avatarUrl} className="h-full w-full" textClassName="text-headline-md" />
+              </div>
+              {photoBusy && (
+                <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 text-white" role="status">
+                  <Icon name="progress_activity" className="animate-spin text-[26px]" />
+                  <span className="sr-only">Uploading photo…</span>
+                </div>
+              )}
+              <button
+                ref={pencilRef}
+                type="button"
+                onClick={() => setMenuOpen((value) => !value)}
+                disabled={photoBusy}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label="Change profile photo"
+                className="absolute -bottom-0.5 -right-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface bg-primary text-on-primary shadow-sm transition-opacity duration-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              >
+                <Icon name="edit" className="text-[15px]" />
+              </button>
+              {menuOpen && (
+                <div
+                  ref={menuRef}
+                  role="menu"
+                  aria-label="Profile photo"
+                  className="absolute left-1/2 top-full z-10 mt-sm w-56 -translate-x-1/2 overflow-hidden rounded-md border border-outline-variant bg-surface py-xs shadow-lg"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={!avatarUrl}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setViewing(true);
+                    }}
+                    className={menuItem}
+                  >
+                    <Icon name="visibility" className="text-[18px]" />
+                    View profile picture
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      fileInput.current?.click();
+                    }}
+                    className={menuItem}
+                  >
+                    <Icon name="upload" className="text-[18px]" />
+                    Upload new picture
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={!avatarUrl}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setConfirmRemove(true);
+                    }}
+                    className={`${menuItem} text-error`}
+                  >
+                    <Icon name="delete" className="text-[18px]" />
+                    Remove profile picture
+                  </button>
+                </div>
+              )}
+            </div>
             <input
-              id={`${ids}-avatar`}
+              ref={fileInput}
               type="file"
               accept={acceptFor('avatar')}
-              disabled={busy}
-              onChange={(event) => pickAvatar(event.target.files?.[0] ?? null)}
-              className="block w-full font-body text-body-sm text-on-surface-variant file:mr-md file:cursor-pointer file:rounded-full file:border-0 file:bg-surface-secondary file:px-md file:py-2 file:font-label file:text-label-lg file:text-on-surface hover:file:bg-outline-variant/50"
+              className="hidden"
+              tabIndex={-1}
+              aria-hidden="true"
+              title={UPLOAD_RULES.avatar.hint}
+              onChange={(event) => {
+                void uploadPhoto(event.target.files?.[0] ?? null);
+                event.target.value = '';
+              }}
             />
-            <p className="field-hint">{UPLOAD_RULES.avatar.hint}</p>
           </div>
-        </div>
 
-        <div className="field">
-          <label htmlFor={`${ids}-name`} className="field-label">
-            Display name
-          </label>
-          <input id={`${ids}-name`} value={name} maxLength={50} required disabled={busy} onChange={(e) => setName(e.target.value)} className="input" />
-        </div>
-        <div className="field">
-          <label htmlFor={`${ids}-bio`} className="field-label">
-            Bio
-          </label>
-          <textarea
-            id={`${ids}-bio`}
-            rows={3}
-            value={bio}
-            maxLength={160}
-            disabled={busy}
-            onChange={(e) => setBio(e.target.value)}
-            className="input resize-y"
+          <div className="field">
+            <label htmlFor={`${ids}-name`} className="field-label">
+              Display name
+            </label>
+            <input id={`${ids}-name`} value={name} maxLength={50} required disabled={busy} onChange={(e) => setName(e.target.value)} className="input" />
+          </div>
+          <div className="field">
+            <label htmlFor={`${ids}-bio`} className="field-label">
+              Bio
+            </label>
+            <textarea id={`${ids}-bio`} rows={3} value={bio} maxLength={160} disabled={busy} onChange={(e) => setBio(e.target.value)} className="input resize-y" />
+            <p className="text-right font-body text-body-sm tabular-nums text-on-surface-variant">{bio.length}/160</p>
+          </div>
+
+          <FormAlert message={error} />
+
+          <div className="flex items-center justify-end gap-sm">
+            <button type="button" onClick={onClose} disabled={busy} className="btn-secondary px-md py-2.5">
+              Cancel
+            </button>
+            <button type="submit" disabled={busy || photoBusy} className="btn-primary py-2.5">
+              {busy ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={viewing} onClose={() => setViewing(false)} title="Profile picture" size="md">
+        {avatarUrl && (
+          <img
+            src={avatarUrl}
+            alt={`${profile.displayName}’s profile picture`}
+            referrerPolicy="no-referrer"
+            className="mx-auto aspect-square w-full max-w-sm rounded-full object-cover"
           />
-          <p className="text-right font-body text-body-sm tabular-nums text-on-surface-variant">{bio.length}/160</p>
-        </div>
-        <div className="field">
-          <label htmlFor={`${ids}-location`} className="field-label">
-            Location
-          </label>
-          <input
-            id={`${ids}-location`}
-            value={location}
-            maxLength={60}
-            disabled={busy}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder="City, country"
-            className="input"
-          />
-        </div>
+        )}
+      </Modal>
 
-        <FormAlert message={error} />
-
-        <div className="flex items-center justify-end gap-sm">
-          <button type="button" onClick={onClose} disabled={busy} className="btn-secondary px-md py-2.5">
-            Cancel
-          </button>
-          <button type="submit" disabled={busy} className="btn-primary py-2.5">
-            {busy ? 'Saving…' : 'Save changes'}
-          </button>
-        </div>
-      </form>
-    </Modal>
+      <ConfirmDialog
+        open={confirmRemove}
+        title="Remove profile picture?"
+        message="Your profile will show your initial instead. You can upload a new picture any time."
+        confirmLabel="Remove"
+        danger
+        onConfirm={removePhoto}
+        onClose={() => setConfirmRemove(false)}
+      />
+    </>
   );
 }

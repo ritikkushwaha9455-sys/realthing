@@ -164,7 +164,6 @@ export function SettingsPage() {
               <h2 className="truncate font-title text-title-lg text-on-surface">{profile.displayName}</h2>
               <p className="truncate font-body text-body-sm text-on-surface-variant">
                 @{profile.handle}
-                {profile.location ? ` · ${profile.location}` : ''}
               </p>
             </div>
           </div>

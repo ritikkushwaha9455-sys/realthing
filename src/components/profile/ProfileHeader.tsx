@@ -60,12 +60,6 @@ export function ProfileHeader({ profile, stats, isOwn, followStatus, onFollowCha
           {profile.bio && <p className="max-w-prose whitespace-pre-line text-pretty font-body text-body-md text-on-surface">{profile.bio}</p>}
 
           <div className="flex flex-wrap items-center gap-lg pt-xs text-on-surface-variant">
-            {profile.location && (
-              <span className="inline-flex items-center gap-1 font-body text-body-sm">
-                <Icon name="location_on" className="text-[16px]" />
-                {profile.location}
-              </span>
-            )}
             <span className="inline-flex items-center gap-1 font-body text-body-sm">
               <Icon name="calendar_today" className="text-[16px]" />
               {joinedLabel(profile.createdAt)}

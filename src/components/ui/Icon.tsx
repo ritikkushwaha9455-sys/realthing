@@ -1,10 +1,10 @@
 import {
   ArrowLeft, ArrowRight, ArrowUp, Asterisk, Bell, Bookmark, CalendarDays, Check, ChevronRight, CircleAlert,
   CircleUserRound, Clapperboard, Clock, Cloud, CloudOff, Compass, Download, Eye, EyeOff, FileText, Flag, Heart,
-  House, Images, KeyRound, LayoutDashboard, Leaf, ListChecks, LoaderCircle, Lock, LogIn, LogOut, Mail, MapPin,
+  House, ImagePlus, Images, KeyRound, LayoutDashboard, Leaf, ListChecks, LoaderCircle, Lock, LogIn, LogOut, Mail, MapPin,
   Maximize, Menu, MessageCircle, Monitor, Moon, MousePointerClick, Music2, Pause, Pencil, Play, Plus, RefreshCw,
   Search, SearchX, Send, Settings, ShieldCheck, Smartphone, SquarePen, SquarePlus, Sun, Trash2, TriangleAlert,
-  UserCheck, UserPlus, UserRound, UserSearch, UserX, Users, Vote, Volume2, VolumeX, X,
+  Upload, UserCheck, UserPlus, UserRound, UserSearch, UserX, Users, Video, Vote, Volume2, VolumeX, X,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -12,6 +12,10 @@ import {
 const ICONS: Record<string, LucideIcon> = {
   account_circle: CircleUserRound,
   add: Plus,
+  add_photo: ImagePlus,
+  add_poll: ListChecks,
+  add_song: Music2,
+  add_video: Video,
   ads_click: MousePointerClick,
   arrow_back: ArrowLeft,
   arrow_forward: ArrowRight,
@@ -50,6 +54,7 @@ const ICONS: Record<string, LucideIcon> = {
   how_to_reg: UserCheck,
   how_to_vote: Vote,
   ios_share: Send,
+  upload: Upload,
   key: KeyRound,
   light_mode: Sun,
   location_on: MapPin,
