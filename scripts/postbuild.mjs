@@ -5,8 +5,10 @@
 //      with the right <title>, description and Open Graph tags for that page;
 //   2. 404.html is a copy of the app, so dynamic routes (/u/:handle, /post/:id)
 //      and unknown URLs still load the app, which then shows the right page;
-//   3. sitemap.xml lists the public pages.
+//   3. sitemap.xml lists the public pages;
+//   4. sw.js gets this build's id, so installed apps notice the new version.
 
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -73,4 +75,10 @@ ${sitemapUrls.map((p) => `  <url><loc>${SITE_URL}/${p}</loc></url>`).join('\n')}
 `;
 await writeFile(join(DIST, 'sitemap.xml'), sitemap);
 
-console.log(`postbuild: wrote ${ROUTES.length} route pages, 404.html and sitemap.xml`);
+// Service worker version = hash of the built index.html (which names every hashed asset file).
+const buildId = createHash('sha256').update(indexHtml).digest('hex').slice(0, 12);
+const swPath = join(DIST, 'sw.js');
+const sw = await readFile(swPath, 'utf8').catch(() => null);
+if (sw) await writeFile(swPath, sw.replace('__BUILD_ID__', buildId));
+
+console.log(`postbuild: wrote ${ROUTES.length} route pages, 404.html, sitemap.xml and sw.js (build ${buildId})`);

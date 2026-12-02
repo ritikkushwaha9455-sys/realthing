@@ -70,7 +70,7 @@ Sections 5–10 below are the same steps done by hand, if you prefer.
 Post types: thought, photo, reel (MP4/WebM), song (MP3 + optional cover), poll (2–4 options). Captions are optional for photos, reels and songs.
 The feed is newest-first by default (Settings → Chronological feed off = ranked "For you"), with a "↑ New posts" button when others post.
 Design: clean black & white (Threads-style) with light, dark and system themes (Settings → Appearance); red is used only for likes and unread counts. Icons: Lucide.
-Phones get an Instagram-style bottom menu (Home, Explore, Create, Videos, Profile). The site is installable as an app (manifest + service worker; Settings → Get the app), which is also the base for an APK via PWABuilder.
+Phones get an Instagram-style bottom menu (Home, Messages, Create, Reels, Profile). The site is installable as an app (see **Install as an app (PWA)** below; Settings → Get the app), which is also the base for an APK via PWABuilder.
 Every post has a **Report** flag (spam, harassment, hate, nudity, violence, copyright, private information, other).
 
 ## 3. Project structure
@@ -354,6 +354,8 @@ Edit profile → **Username** (3–30 characters: letters, numbers, `_` and `.`;
 
 **/reels** (phone bottom bar → Reels, or sidebar → Reels) is a full-screen vertical viewer of video posts (`posts.type = 'reel'`, MP4/WebM). One reel plays at a time (muted by default because of browser autoplay rules; tap 🔇 for sound), only the reels next to the current one are loaded, playback pauses when the tab is hidden. Swipe / mouse wheel / ↑↓ keys / the up-down buttons move between reels; tap to pause; Space pauses and `m` mutes on a computer. Like, Comment (bottom sheet on phones, side panel on computers, with replies and edits), Share (copy link, the phone's share menu, or send in Messages) and Save all use the existing tables. `/reels?id=<post id>` opens a specific reel; the viewer remembers where you were.
 
+**Progress bar:** a thin line across the full width of the reel with equal margins, just above the bottom bar and under the username/caption. It follows real playback (painted every frame from the video, no re-renders), stops when the video is paused, starts again from zero on the next reel, pulses while the video is loading, and you can tap or drag it to jump (a small time bubble shows while dragging; ←/→ jump 5 s with the keyboard).
+
 Uploading: the composer's video button checks length (≤ 3 minutes), size (200 px – 4K) and grabs a poster frame in the browser (`posts.poster_path`). Limits live in `REEL_LIMITS` in `src/lib/media.ts`. The browser does not transcode or compress video; for large scale, add a media service (e.g. Mux or Cloudflare Stream) for compression, thumbnails and adaptive streaming.
 
 Set up on an existing project: run `supabase/upgrade-usernames-reels.sql` once in the SQL Editor.
@@ -390,7 +392,7 @@ Open **/admin** (or Settings → Admin dashboard, or the dashboard icon in the p
 
 ## Followers and following lists
 
-Tap **Followers** or **Following** on any profile: a full-screen list on phones, a panel on computers, with search, Follow/Following buttons, "Follows you", and **Remove** for your own followers. Lists come from `list_follows()`, which follows the same privacy as posts (private accounts: approved followers only) and hides blocked and paused accounts.
+Tap **Followers** or **Following** on any profile: a full-screen list on phones, a panel on computers. Header: back arrow and @username, then the two tabs with real counts (underline on the current one) and a username search. Each row is just the photo (44px), **@username** with the blue tick right after it, and a Follow / Following pill (no button on your own row). Unfollowing asks first; counts update at once and stay after a refresh. Lists come from `list_follows()` (30 at a time, more as you scroll), which follows the same privacy as posts (private accounts: approved followers only) and hides blocked and paused accounts. (The old per-row **Remove follower** button was taken out to keep rows clean.)
 
 ## Story camera
 
@@ -410,6 +412,16 @@ Feed videos load when they get close to the screen and play by themselves when a
 - **Feed videos** keep their real shape (read from the poster, then the video): full width of the post on phones and never taller than the space between the header and the bottom bar (on very short screens a little is cropped top/bottom rather than showing side bars); up to 80% of the screen height and centred on bigger screens. Controls float over the video, fade while it plays and come back on tap or hover; the sound button always stays.
 - **Stories row:** your circle first (blue + to add), then new stories (green ring), then ones you've seen (grey ring); 58px photos, 12px usernames with the blue tick, loading placeholders and a short hint when nobody you follow has a story.
 - **Bottom bar:** full width, five equal tabs (Home, Messages, Create, Reels, your photo), 24px Lucide icons, the current tab filled/bolder, unread count on Messages, safe-area padding, light and dark colours. Page content stops above it.
+
+## Install as an app (PWA)
+
+- **Manifest** (`public/manifest.webmanifest`): name, icons (192, 512, maskable), standalone, portrait, theme colours, shortcuts to Reels / Messages / Profile.
+- **Service worker** (`public/sw.js`): stores only this site's public files — the app code in `/assets/` (newest 80 files), icons, the manifest and `public/offline.html`. Pages are always loaded fresh. Supabase data, sign-in tokens, messages, photos, videos and anything sent with an `Authorization` header are never stored.
+- **Offline:** with no connection a branded "You're offline" page shows, and it reloads by itself when the connection comes back.
+- **Updates:** `npm run build` stamps `sw.js` with a build id, so after every deploy open apps show **Update ready → Refresh**. The new version only takes over when the person taps Refresh.
+- **Android / desktop Chrome & Edge:** a small **Install Realfeed** banner above the bottom bar (after a few seconds, not on Reels, Messages, login or the admin pages). **×** hides it for 14 days; it never shows inside the installed app.
+- **iPhone / iPad:** Safari has no install button, so from the second visit a short tip says *Tap Share, then Add to Home Screen* (also in Settings → Get the app). Hidden in in-app browsers (Instagram, Facebook) where it isn't possible.
+- Screens other than Home, Log in and Profile now load the first time they're opened (smaller first download: JS before the first post went from 708 KB to 453 KB).
 
 ## Google AdSense
 

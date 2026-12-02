@@ -9,9 +9,12 @@ import { Icon } from '../ui/Icon';
 const itemClass =
   'relative flex h-full w-full items-center justify-center text-[#6B7280] transition-colors duration-state-change hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary aria-[current=page]:text-[#111827] dark:text-[#9CA3AF] dark:hover:text-white dark:aria-[current=page]:text-white';
 
-function TabIcon({ name, active, fill = true }: { name: string; active: boolean; fill?: boolean }) {
-  return <Icon name={name} filled={active && fill} strokeWidth={active ? 2.25 : 1.75} className="text-[24px]" />;
+function TabIcon({ name, active, className = '' }: { name: string; active: boolean; className?: string }) {
+  return <Icon name={name} filled={active} strokeWidth={active ? 2 : 1.75} className={`text-[24px] ${className}`} />;
 }
+
+// Active Reels icon: a filled square with the play triangle cut out (in the bar's own colour).
+const KNOCKOUT = '[&_path]:fill-white [&_path]:stroke-white dark:[&_path]:fill-[#0B0F14] dark:[&_path]:stroke-[#0B0F14]';
 
 /** Bottom navigation on phones and tablets: Home, Messages, Create, Reels, Profile. (Search lives in the top header.) */
 export function MobileTabBar() {
@@ -50,12 +53,12 @@ export function MobileTabBar() {
         </li>
         <li>
           <button type="button" onClick={openComposer} aria-label="Create a post" className={itemClass}>
-            <Icon name="create" strokeWidth={2} className="text-[26px]" />
+            <TabIcon name="create" active={false} />
           </button>
         </li>
         <li>
           <Link to="/reels" aria-label="Reels" aria-current={current(isReels)} className={itemClass}>
-            <TabIcon name="movie" active={isReels} fill={false} />
+            <TabIcon name="reels" active={isReels} className={isReels ? KNOCKOUT : ''} />
           </Link>
         </li>
         <li>

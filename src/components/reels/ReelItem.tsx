@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../context/ToastContext';
 import { useRequireUser } from '../../hooks/useRequireUser';
@@ -10,6 +10,7 @@ import type { FollowStatus, Post } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import { UserName } from '../ui/UserName';
+import { ReelProgress } from './ReelProgress';
 
 interface ReelItemProps {
   post: Post;
@@ -34,7 +35,7 @@ const actionClass =
   'flex flex-col items-center gap-1 rounded-full font-label text-label-sm text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.95)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
 const actionIcon = 'flex h-11 w-11 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm transition-transform active:scale-90 lg:bg-white/10';
 
-export function ReelItem(props: ReelItemProps) {
+function ReelItemView(props: ReelItemProps) {
   const { post, index, active, near, muted, viewerId, followStatus, playToggle, onMutedChange, onShape, onChange, onFollowChange, onComments, onShare } = props;
   const { toast } = useToast();
   const requireUser = useRequireUser();
@@ -43,7 +44,6 @@ export function ReelItem(props: ReelItemProps) {
   const [buffering, setBuffering] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [progress, setProgress] = useState(0);
   const [flash, setFlash] = useState<'play_arrow' | 'pause' | null>(null);
   const [needsTap, setNeedsTap] = useState(false);
   const [portrait, setPortrait] = useState(true);
@@ -68,7 +68,6 @@ export function ReelItem(props: ReelItemProps) {
       element.pause();
       if (!active) {
         element.currentTime = 0;
-        setProgress(0);
       }
     }
   }, [active, userPaused, muted, attempt, near, onMutedChange]);
@@ -189,10 +188,6 @@ export function ReelItem(props: ReelItemProps) {
             onWaiting={() => setBuffering(true)}
             onPlaying={() => setBuffering(false)}
             onCanPlay={() => setBuffering(false)}
-            onTimeUpdate={(event) => {
-              const { currentTime, duration } = event.currentTarget;
-              if (duration) setProgress(currentTime / duration);
-            }}
             onError={() => setFailed(true)}
             className={`h-full w-full ${portrait ? 'object-cover' : 'object-contain'}`}
           />
@@ -251,7 +246,7 @@ export function ReelItem(props: ReelItemProps) {
         </button>
 
         {/* Creator + caption */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-md pb-md pt-16 pr-20 text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.8)] lg:pr-md">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-md pb-8 pt-16 pr-20 text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.8)] lg:pr-md">
           <div className="pointer-events-auto flex items-center gap-sm">
             <Link to={`/u/${post.author.handle}`} className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label={`${post.author.displayName}’s profile`}>
               <Avatar name={post.author.displayName} url={post.author.avatarUrl} className="h-9 w-9 ring-1 ring-white/60" />
@@ -280,10 +275,10 @@ export function ReelItem(props: ReelItemProps) {
               )}
             </div>
           )}
-          <div className="pointer-events-none mt-sm h-0.5 w-full overflow-hidden rounded-full bg-white/25" role="progressbar" aria-label="Playback" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
-            <div className="h-full bg-white" style={{ width: `${progress * 100}%` }} />
-          </div>
         </div>
+
+        {/* Progress: full width of the reel, equal margins, right above the bottom bar */}
+        {near && post.mediaUrl && !failed && <ReelProgress videoRef={video} active={active} mediaKey={`${post.id}-${attempt}`} />}
 
         {/* Actions: inside the video on phones */}
         <div className="absolute bottom-24 right-2 z-10 flex flex-col items-center gap-md lg:hidden">{actions()}</div>
@@ -327,3 +322,6 @@ export function ReelItem(props: ReelItemProps) {
     );
   }
 }
+
+/** Memoised: while you scroll, only the reels whose props change (active / near ones) re-render. */
+export const ReelItem = memo(ReelItemView);

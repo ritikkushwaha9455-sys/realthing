@@ -187,7 +187,9 @@ export function ReelsPage() {
     };
   }, []);
 
-  const replace = (next: Post) => setReels((list) => list.map((post) => (post.id === next.id ? next : post)));
+  // Stable callbacks, so scrolling re-renders only the reels whose props really changed.
+  const replace = useCallback((next: Post) => setReels((list) => list.map((post) => (post.id === next.id ? next : post))), []);
+  const onFollowChange = useCallback((authorId: string, value: FollowStatus) => setFollowing((map) => new Map(map).set(authorId, value)), []);
   const onMutedChange = useCallback((value: boolean, byUser = false) => {
     setMuted(value);
     if (byUser) setSoundPref(value ? 'off' : 'on'); // only a person's choice is remembered
@@ -259,7 +261,7 @@ export function ReelsPage() {
               onMutedChange={onMutedChange}
               onShape={onShape}
               onChange={replace}
-              onFollowChange={(authorId, value) => setFollowing((map) => new Map(map).set(authorId, value))}
+              onFollowChange={onFollowChange}
               onComments={setCommentsFor}
               onShare={setShareFor}
             />

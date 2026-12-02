@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../context/ToastContext';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { errorMessage } from '../../lib/errors';
 import { formatCount } from '../../lib/format';
-import { FOLLOW_PAGE, fetchFollowList, removeFollower, type FollowListEntry, type FollowListKind } from '../../services/social';
+import { FOLLOW_PAGE, fetchFollowList, type FollowListEntry, type FollowListKind } from '../../services/social';
 import type { FollowStatus } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Icon } from '../ui/Icon';
 import { UserName } from '../ui/UserName';
 import { FollowButton } from './FollowButton';
@@ -29,7 +27,6 @@ interface FollowListSheetProps {
 /** Followers / Following: full screen on phones, a centred panel on larger screens. */
 export function FollowListSheet({ open, kind, onKindChange, profileId, handle, isOwn, counts, onClose, onCountsChange }: FollowListSheetProps) {
   const { user } = useAuth();
-  const { toast } = useToast();
   const [search, setSearch] = useState('');
   const term = useDebouncedValue(search.trim(), 300);
   const [items, setItems] = useState<FollowListEntry[]>([]);
@@ -37,7 +34,6 @@ export function FollowListSheet({ open, kind, onKindChange, profileId, handle, i
   const [error, setError] = useState('');
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [removing, setRemoving] = useState<FollowListEntry | null>(null);
   const [retry, setRetry] = useState(0);
   const closeButton = useRef<HTMLButtonElement>(null);
   const sentinel = useRef<HTMLLIElement>(null);
@@ -94,7 +90,7 @@ export function FollowListSheet({ open, kind, onKindChange, profileId, handle, i
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !removing) onClose();
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) onClose();
     };
     window.addEventListener('keydown', onKey);
     closeButton.current?.focus();
@@ -102,7 +98,7 @@ export function FollowListSheet({ open, kind, onKindChange, profileId, handle, i
       document.body.style.overflow = previous;
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, onClose, removing]);
+  }, [open, onClose]);
 
   useEffect(() => {
     if (!open) setSearch('');
@@ -115,19 +111,6 @@ export function FollowListSheet({ open, kind, onKindChange, profileId, handle, i
     if (isOwn) {
       const delta = (next === 'accepted' ? 1 : 0) - (person.myStatus === 'accepted' ? 1 : 0);
       if (delta) onCountsChange({ following: delta });
-    }
-  }
-
-  async function confirmRemove() {
-    if (!removing || !user) return;
-    try {
-      await removeFollower(user.id, removing.id);
-      setItems((current) => current.filter((item) => item.id !== removing.id));
-      onCountsChange({ followers: -1 });
-      toast(`Removed @${removing.handle} from your followers`);
-      setRemoving(null);
-    } catch (problem) {
-      toast(errorMessage(problem, 'That didn’t work. Try again.'));
     }
   }
 
@@ -172,20 +155,18 @@ export function FollowListSheet({ open, kind, onKindChange, profileId, handle, i
           <label htmlFor="follow-search" className="sr-only">Search</label>
           <div className="relative">
             <Icon name="search" className="input-icon" />
-            <input id="follow-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" autoComplete="off" className="input pl-10" />
+            <input id="follow-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search username" autoComplete="off" autoCapitalize="none" spellCheck={false} className="input pl-10" />
           </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" role="tabpanel" aria-busy={status === 'loading'}>
           {status === 'loading' ? (
-            <ul aria-label="Loading" className="flex flex-col gap-md px-md py-sm">
-              {[0, 1, 2, 3, 4].map((key) => (
-                <li key={key} className="flex items-center gap-sm">
+            <ul aria-label="Loading" className="flex flex-col">
+              {[0, 1, 2, 3, 4, 5].map((key) => (
+                <li key={key} className="flex min-h-[64px] items-center gap-3 px-md">
                   <span className="h-11 w-11 animate-pulse rounded-full bg-surface-secondary" />
-                  <span className="flex flex-1 flex-col gap-1.5">
-                    <span className="h-3 w-28 animate-pulse rounded bg-surface-secondary" />
-                    <span className="h-3 w-20 animate-pulse rounded bg-surface-secondary" />
-                  </span>
+                  <span className="h-3.5 w-32 flex-1 animate-pulse rounded bg-surface-secondary" />
+                  <span className="h-[34px] w-[6.25rem] animate-pulse rounded-full bg-surface-secondary" />
                 </li>
               ))}
             </ul>
@@ -206,31 +187,15 @@ export function FollowListSheet({ open, kind, onKindChange, profileId, handle, i
               {items.map((person) => {
                 const isMe = person.id === user?.id;
                 return (
-                  <li key={person.id} className="flex items-center gap-sm px-md py-2">
+                  <li key={person.id} className="flex min-h-[64px] items-center gap-3 px-md">
                     <Link to={`/u/${person.handle}`} onClick={onClose} className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={`@${person.handle}’s profile`}>
                       <Avatar name={person.displayName} url={person.avatarUrl} className="h-11 w-11" />
                     </Link>
-                    <div className="min-w-0 flex-1">
-                      <Link to={`/u/${person.handle}`} onClick={onClose} className="block max-w-full hover:underline">
-                        <UserName user={person} className="font-label text-label-lg text-on-surface" badgeClassName="h-[14px] w-[14px]" />
-                      </Link>
-                      <p className="truncate font-body text-body-sm text-on-surface-variant">
-                        {person.displayName}
-                        {person.followsMe && !isMe && <span> · Follows you</span>}
-                      </p>
-                      {person.bio && <p className="truncate font-body text-body-sm text-on-surface-variant">{person.bio}</p>}
-                    </div>
-                    {isMe ? (
-                      <span className="font-body text-body-sm text-on-surface-variant">You</span>
-                    ) : (
-                      <div className="flex shrink-0 items-center gap-xs">
-                        {user && <FollowButton compact name={`@${person.handle}`} targetId={person.id} status={person.myStatus} onChange={(next) => changeStatus(person, next)} />}
-                        {isOwn && kind === 'followers' && (
-                          <button type="button" onClick={() => setRemoving(person)} className="btn-secondary min-h-[36px] px-3 py-1.5 text-label-md" aria-label={`Remove @${person.handle} from your followers`}>
-                            Remove
-                          </button>
-                        )}
-                      </div>
+                    <Link to={`/u/${person.handle}`} onClick={onClose} className="flex min-w-0 flex-1 items-center self-stretch hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                      <UserName user={person} at className="font-body text-[15px] font-semibold text-on-surface" badgeClassName="h-4 w-4" />
+                    </Link>
+                    {!isMe && user && (
+                      <FollowButton compact confirmUnfollow name={`@${person.handle}`} targetId={person.id} status={person.myStatus} onChange={(next) => changeStatus(person, next)} />
                     )}
                   </li>
                 );
@@ -246,15 +211,6 @@ export function FollowListSheet({ open, kind, onKindChange, profileId, handle, i
           )}
         </div>
       </section>
-      <ConfirmDialog
-        open={Boolean(removing)}
-        title="Remove follower?"
-        message={removing ? `@${removing.handle} won’t be told they were removed. They can follow you again.` : ''}
-        confirmLabel="Remove"
-        danger
-        onConfirm={confirmRemove}
-        onClose={() => setRemoving(null)}
-      />
     </div>
   );
 }

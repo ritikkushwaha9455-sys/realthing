@@ -63,6 +63,15 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
   const [kind, setKind] = useState<StoryKind>('text');
   const [file, setFile] = useState<File | null>(null);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
+  // Free the local preview when the editor is closed (it is unmounted then).
+  const fileUrlRef = useRef<string | null>(null);
+  fileUrlRef.current = fileUrl;
+  useEffect(
+    () => () => {
+      if (fileUrlRef.current) URL.revokeObjectURL(fileUrlRef.current);
+    },
+    [],
+  );
   const [duration, setDuration] = useState(0);
   const [snap, setSnap] = useState<Snapshot>(EMPTY);
   const [past, setPast] = useState<Snapshot[]>([]);

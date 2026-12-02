@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { fetchStoryRings, type StoryRing } from '../../services/stories';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import { UserName } from '../ui/UserName';
-import { StoryEditor } from './StoryEditor';
-import { StoryViewer } from './StoryViewer';
+import { lazyPage } from '../../lib/lazyPage';
+
+// The camera/editor and the viewer are big; they download the first time someone opens them.
+const StoryEditor = lazyPage(() => import('./StoryEditor'), 'StoryEditor');
+const StoryViewer = lazyPage(() => import('./StoryViewer'), 'StoryViewer');
 
 type Ring = 'new' | 'seen' | 'none';
 
@@ -120,7 +123,8 @@ export function StoriesBar() {
         )}
       </ul>
 
-      <StoryEditor open={creating} onClose={() => setCreating(false)} onPublished={load} />
+      <Suspense fallback={null}>
+      {creating && <StoryEditor open onClose={() => setCreating(false)} onPublished={load} />}
       {viewing && (
         <StoryViewer
           rings={viewing.rings}
@@ -133,6 +137,7 @@ export function StoriesBar() {
           onEmpty={() => load()}
         />
       )}
+      </Suspense>
     </section>
   );
 }

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { ComposerProvider } from '../../context/ComposerContext';
 import { MessagesProvider } from '../../context/MessagesContext';
 import { NotificationsProvider } from '../../context/NotificationsContext';
 import { AppHeader } from './AppHeader';
+import { PageLoading } from '../ui/PageLoading';
 import { MobileTabBar } from './MobileTabBar';
 import { SiteFooter } from './SiteFooter';
 import { Sidebar } from './Sidebar';
@@ -30,7 +31,10 @@ export function AppLayout() {
           <div className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-start gap-xl px-md py-lg lg:grid-cols-12 lg:px-lg">
             <Sidebar open={menuOpen} />
             <main id="main" tabIndex={-1} className="flex min-w-0 flex-col gap-lg focus:outline-none lg:col-span-9">
-              <Outlet />
+              {/* Header, sidebar and bottom nav stay put while a screen's code loads. */}
+              <Suspense fallback={<PageLoading />}>
+                <Outlet />
+              </Suspense>
             </main>
           </div>
           <SiteFooter />

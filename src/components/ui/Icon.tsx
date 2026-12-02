@@ -1,11 +1,12 @@
 import {
-  Activity, Aperture, ArrowUpDown, Camera, ChartLine, ChevronLeft, Database, ExternalLink, Filter, HardDrive, Info, Mic, MicOff, Square, SwitchCamera, Zap,
+  Activity, SquarePlay, Aperture, ArrowUpDown, Camera, ChartLine, ChevronLeft, Database, ExternalLink, Filter, HardDrive, Info, Mic, MicOff, Square, SwitchCamera, Zap,
   AlignCenter, AlignLeft, AlignRight, ArrowLeft, ArrowRight, ArrowUp, AtSign, ChevronsDown, ChevronsUp, Hash, Image, MessageCircleQuestion, Redo2, SlidersHorizontal, Sticker, Timer, Type, Asterisk, Ban, Bell, BellOff, Bookmark, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, ChevronUp, Link2, CircleAlert,
   CircleUserRound, Clapperboard, Clock, Cloud, CloudOff, Compass, Copy, Download, Ellipsis, Eye, EyeOff, FileText, Flag, Heart,
   House, ImagePlus, Images, KeyRound, LayoutDashboard, Leaf, ListChecks, LoaderCircle, Lock, LogIn, LogOut, Mail, MapPin,
   Maximize, Menu, MessageCircle, MessagesSquare, Reply, Monitor, Paperclip, Moon, MousePointerClick, Music2, Pause, Pencil, Play, Plus, RefreshCw,
   Search, SearchX, Send, Settings, ShieldCheck, Smartphone, Smile, SquarePen, SquarePlus, Sun, Trash2, TriangleAlert,
   Undo2, Upload, UserCheck, UserPlus, UserRound, UserSearch, UserX, Users, Video, Vote, Volume2, VolumeX, X,
+  Share,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -14,6 +15,7 @@ const ICONS: Record<string, LucideIcon> = {
   account_circle: CircleUserRound,
   add: Plus,
   activity: Activity,
+  reels: SquarePlay,
   camera: Camera,
   chevron_left: ChevronLeft,
   database: Database,
@@ -94,6 +96,7 @@ const ICONS: Record<string, LucideIcon> = {
   how_to_reg: UserCheck,
   how_to_vote: Vote,
   ios_share: Send,
+  apple_share: Share, // Safari's Share button: square with an arrow up
   upload: Upload,
   key: KeyRound,
   link: Link2,
