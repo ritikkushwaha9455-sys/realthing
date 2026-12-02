@@ -18,6 +18,7 @@ import type { ProfileSummary } from '../../types/models';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Icon } from '../ui/Icon';
 import { UserName } from '../ui/UserName';
+import { StoryCamera } from './StoryCamera';
 import { StoryCanvas } from './StoryCanvas';
 import { BACKGROUNDS, COLORS, DECOR, FONTS, QUICK_EMOJIS, STICKER_EMOJIS } from './stickers';
 
@@ -75,12 +76,11 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
   const [busy, setBusy] = useState<null | 'preparing' | 'uploading' | 'saving'>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [source, setSource] = useState<'camera' | 'gallery' | 'text'>('gallery');
 
   const canvasBox = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const previewVideo = useRef<HTMLVideoElement>(null);
-  const photoInput = useRef<HTMLInputElement>(null);
-  const videoInput = useRef<HTMLInputElement>(null);
   const drag = useRef<Drag | null>(null);
   const panelBefore = useRef<Snapshot | null>(null);
   const snapRef = useRef(snap);
@@ -334,7 +334,7 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
   }, [kind, step, fileUrl, snap.layout.trimStart, snap.layout.trimEnd, duration]);
 
   // ---- choosing media ----
-  async function chooseFile(next: 'photo' | 'video', chosen: File | undefined) {
+  async function chooseFile(next: 'photo' | 'video', chosen: File | undefined, options: { seconds?: number; mirror?: boolean; from?: 'camera' | 'gallery' } = {}) {
     setError(null);
     if (!chosen) return;
     if (next === 'photo' && !['image/jpeg', 'image/png', 'image/webp'].includes(chosen.type)) {
@@ -355,7 +355,12 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
     let layout: StoryLayout = { ...EMPTY.layout };
     if (next === 'video') {
       try {
-        const seconds = await readVideoDuration(url);
+        // Recorded clips (WebM) often report no length, so use the time we measured while recording.
+        const measured = await readVideoDuration(url).catch((problem) => {
+          if (options.seconds) return 0;
+          throw problem;
+        });
+        const seconds = measured > 0 ? measured : options.seconds ?? 0;
         setDuration(seconds);
         layout = { ...layout, trimStart: 0, trimEnd: Math.min(seconds || STORY_MAX_VIDEO_SECONDS, STORY_MAX_VIDEO_SECONDS), muted: false };
       } catch (problem) {
@@ -368,6 +373,8 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
       if (old) URL.revokeObjectURL(old);
       return url;
     });
+    if (options.mirror) layout = { ...layout, mirror: true };
+    setSource(options.from ?? 'gallery');
     setFile(chosen);
     setKind(next);
     setSnap({ ...EMPTY, layout });
@@ -377,6 +384,7 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
   }
 
   function startText() {
+    setSource('text');
     setKind('text');
     setFile(null);
     setSnap(EMPTY);
@@ -481,6 +489,24 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
     }
   }
 
+  /** Back to the camera, dropping the photo or video. */
+  function retake() {
+    if (busy) return;
+    setFileUrl((url) => {
+      if (url) URL.revokeObjectURL(url);
+      return null;
+    });
+    setFile(null);
+    setDuration(0);
+    setSnap(EMPTY);
+    setPast([]);
+    setFuture([]);
+    setSelectedId(null);
+    setPanel(null);
+    setError(null);
+    setStep('choose');
+  }
+
   function requestClose() {
     if (busy) return;
     if (file || snap.elements.some((element) => element.type !== 'text' || (element.text ?? '').trim())) setConfirmClose(true);
@@ -528,40 +554,30 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
   return (
     <div role="dialog" aria-modal="true" aria-label="Create a story" className="fixed inset-0 z-[70] flex flex-col bg-black text-white" style={{ paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
       {step === 'choose' && (
-        <div className="flex flex-1 flex-col">
-          <div className="flex items-center justify-between px-md py-sm">
-            <button type="button" onClick={onClose} aria-label="Close editor" className={toolButton}>
-              <Icon name="close" />
-            </button>
-            <h2 className="font-title text-lg font-bold">Add to story</h2>
-            <span className="w-11" />
-          </div>
-          <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-md px-md">
-            {errorLine}
-            <button type="button" onClick={() => photoInput.current?.click()} className="flex items-center gap-md rounded-2xl bg-white/10 p-md text-left transition hover:bg-white/15">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[24px] text-black"><Icon name="image" /></span>
-              <span><span className="block font-bold">Photo</span><span className="text-sm text-white/60">JPG, PNG or WebP</span></span>
-            </button>
-            <button type="button" onClick={() => videoInput.current?.click()} className="flex items-center gap-md rounded-2xl bg-white/10 p-md text-left transition hover:bg-white/15">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[24px] text-black"><Icon name="add_video" /></span>
-              <span><span className="block font-bold">Video</span><span className="text-sm text-white/60">MP4 or WebM, up to 50 MB · shows up to {STORY_MAX_VIDEO_SECONDS}s</span></span>
-            </button>
-            <button type="button" onClick={startText} className="flex items-center gap-md rounded-2xl bg-white/10 p-md text-left transition hover:bg-white/15">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[24px] text-black"><Icon name="text_fields" /></span>
-              <span><span className="block font-bold">Text</span><span className="text-sm text-white/60">Words on a colour background</span></span>
-            </button>
-            <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => { void chooseFile('photo', event.target.files?.[0]); event.target.value = ''; }} />
-            <input ref={videoInput} type="file" accept="video/mp4,video/webm" className="hidden" onChange={(event) => { void chooseFile('video', event.target.files?.[0]); event.target.value = ''; }} />
-          </div>
-        </div>
+        <StoryCamera
+          maxSeconds={STORY_MAX_VIDEO_SECONDS}
+          error={error}
+          onClose={onClose}
+          onPhoto={(photo) => void chooseFile('photo', photo, { from: 'camera' })}
+          onVideo={(video, seconds, mirror) => void chooseFile('video', video, { seconds, mirror, from: 'camera' })}
+          onGallery={(picked) => void chooseFile(picked.type.startsWith('video/') ? 'video' : 'photo', picked, { from: 'gallery' })}
+          onText={startText}
+        />
       )}
 
       {step === 'edit' && (
         <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden">
           <div className="absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 p-sm">
-            <button type="button" onClick={requestClose} aria-label="Close editor" className={toolButton}>
-              <Icon name="close" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={requestClose} aria-label="Close editor" className={toolButton}>
+                <Icon name="close" />
+              </button>
+              {source !== 'text' && (
+                <button type="button" onClick={retake} className="rounded-full bg-black/45 px-3 py-2.5 text-sm font-bold text-white backdrop-blur hover:bg-black/65">
+                  {source === 'camera' ? 'Retake' : 'Back'}
+                </button>
+              )}
+            </div>
             <div className="flex items-center gap-1.5">
               <button type="button" onClick={() => openText()} aria-label="Add text" className={toolButton}><Icon name="text_fields" /></button>
               <button type="button" onClick={() => openPanel('stickers')} aria-label="Stickers" aria-pressed={panel === 'stickers'} className={toolButton}><Icon name="sticker" /></button>

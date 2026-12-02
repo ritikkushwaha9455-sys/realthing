@@ -13,7 +13,7 @@ interface AppHeaderProps {
 }
 
 export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
-  const { user, profile } = useAuth();
+  const { user, profile, isAdmin } = useAuth();
   const { unreadCount } = useNotifications();
   const { unread: unreadMessages } = useMessages();
   const { pathname } = useLocation();
@@ -111,6 +111,11 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
                 <span>Messages</span>
                 {unreadMessages > 0 && <span className="badge-count">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
               </Link>
+              {isAdmin && (
+                <Link to="/admin" className="chip-btn lg:hidden" aria-label="Admin dashboard" title="Admin dashboard">
+                  <Icon name="dashboard" className="text-[18px]" />
+                </Link>
+              )}
               <Link to="/notifications" className="chip-btn" aria-label={`Activity${unreadCount ? `, ${unreadCount} new` : ''}`}>
                 <Icon name="notifications" className="text-[18px]" />
                 <span className="hidden md:inline">Activity</span>

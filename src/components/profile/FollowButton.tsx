@@ -11,12 +11,16 @@ interface FollowButtonProps {
   targetId: string;
   status: FollowStatus;
   onChange: (status: FollowStatus) => void;
+  /** Smaller button for lists. */
+  compact?: boolean;
+  /** Who this is, for screen readers in lists ("Follow @name"). */
+  name?: string;
 }
 
 const LABELS: Record<FollowStatus, string> = { none: 'Follow', pending: 'Requested', accepted: 'Following' };
 
 /** Follow / Requested (private accounts) / Following. Clicking again cancels or unfollows. */
-export function FollowButton({ targetId, status, onChange }: FollowButtonProps) {
+export function FollowButton({ targetId, status, onChange, compact = false, name }: FollowButtonProps) {
   const { user } = useAuth();
   const { toast } = useToast();
   const requireUser = useRequireUser();
@@ -50,9 +54,16 @@ export function FollowButton({ targetId, status, onChange }: FollowButtonProps) 
       onClick={toggle}
       disabled={busy}
       aria-pressed={status !== 'none'}
-      className={status === 'none' ? 'btn-primary py-2.5' : 'btn-secondary px-md py-2.5'}
+      aria-label={name ? `${LABELS[status]} ${name}` : undefined}
+      className={
+        compact
+          ? `${status === 'none' ? 'btn-primary' : 'btn-secondary'} min-w-[6.5rem] justify-center px-3 py-1.5 text-label-md`
+          : status === 'none'
+            ? 'btn-primary py-2.5'
+            : 'btn-secondary px-md py-2.5'
+      }
     >
-      <Icon name={status === 'none' ? 'person_add' : status === 'pending' ? 'schedule' : 'check'} className="text-[18px]" />
+      {!compact && <Icon name={status === 'none' ? 'person_add' : status === 'pending' ? 'schedule' : 'check'} className="text-[18px]" />}
       {LABELS[status]}
     </button>
   );

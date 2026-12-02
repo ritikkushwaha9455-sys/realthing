@@ -25,10 +25,10 @@ begin
   end if;
   day_start := date_trunc('day', now() at time zone tz) at time zone tz;
 
-  -- File storage used (photos, reels, songs, avatars). Never let this break the dashboard.
+  -- File storage used (all buckets: posts, avatars, chat photos, stories). Never let this break the dashboard.
   begin
     select coalesce(sum((o.metadata ->> 'size')::bigint), 0) into storage_bytes
-      from storage.objects o where o.bucket_id in ('post-media', 'avatars');
+      from storage.objects o;
   exception when others then
     storage_bytes := null;
   end;

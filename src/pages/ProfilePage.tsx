@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PostGrid } from '../components/posts/PostGrid';
 import { EditProfileModal } from '../components/profile/EditProfileModal';
+import { FollowListSheet } from '../components/profile/FollowListSheet';
 import { ProfileHeader } from '../components/profile/ProfileHeader';
 import { LoadingCard, StatusCard } from '../components/ui/StatusCard';
 import { useAuth } from '../context/AuthContext';
@@ -13,7 +14,7 @@ import { usePostList } from '../hooks/usePostList';
 import { formatCount, pluralize } from '../lib/format';
 import { fetchProfilePosts, fetchSavedPosts, type ProfileTab } from '../services/posts';
 import { fetchProfileByHandle, resolveHandle, fetchProfileStats, type ProfileStats } from '../services/profiles';
-import { fetchFollowStatus } from '../services/social';
+import { fetchFollowStatus, type FollowListKind } from '../services/social';
 import type { FollowStatus, Post, Profile } from '../types/models';
 
 const TABS: { value: ProfileTab; label: string }[] = [
@@ -39,6 +40,7 @@ export function ProfilePage() {
   const [followStatus, setFollowStatus] = useState<FollowStatus>('none');
   const [tab, setTab] = useState<ProfileTab>('all');
   const [editing, setEditing] = useState(false);
+  const [listKind, setListKind] = useState<FollowListKind | null>(null);
 
   const viewerId = user?.id ?? null;
   const isOwn = Boolean(profile && viewerId === profile.id);
@@ -184,7 +186,31 @@ export function ProfilePage() {
         onFollowChange={changeFollow}
         onEdit={() => setEditing(true)}
         onShare={shareProfile}
+        onOpenList={canSeePosts ? (kind) => (viewerId ? setListKind(kind) : navigate(`/login?next=${encodeURIComponent(window.location.pathname)}`)) : undefined}
       />
+      {profile && listKind && (
+        <FollowListSheet
+          open
+          kind={listKind}
+          onKindChange={setListKind}
+          profileId={profile.id}
+          handle={profile.handle}
+          isOwn={isOwn}
+          counts={stats ? { followers: stats.followers, following: stats.following } : null}
+          onClose={() => setListKind(null)}
+          onCountsChange={(delta) =>
+            setStats((current) =>
+              current
+                ? {
+                    ...current,
+                    followers: Math.max(0, current.followers + (delta.followers ?? 0)),
+                    following: Math.max(0, current.following + (delta.following ?? 0)),
+                  }
+                : current,
+            )
+          }
+        />
+      )}
 
       {canSeePosts ? (
         <>

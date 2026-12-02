@@ -21,7 +21,9 @@ interface ReelItemProps {
   viewerId: string | null;
   followStatus: FollowStatus | null;
   playToggle: number;
-  onMutedChange: (muted: boolean) => void;
+  onMutedChange: (muted: boolean, byUser?: boolean) => void;
+  /** Reports the video's size once known (used to keep Reels vertical). */
+  onShape?: (postId: string, width: number, height: number) => void;
   onChange: (post: Post) => void;
   onFollowChange: (authorId: string, status: FollowStatus) => void;
   onComments: (post: Post) => void;
@@ -33,7 +35,7 @@ const actionClass =
 const actionIcon = 'flex h-11 w-11 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm transition-transform active:scale-90 lg:bg-white/10';
 
 export function ReelItem(props: ReelItemProps) {
-  const { post, index, active, near, muted, viewerId, followStatus, playToggle, onMutedChange, onChange, onFollowChange, onComments, onShare } = props;
+  const { post, index, active, near, muted, viewerId, followStatus, playToggle, onMutedChange, onShape, onChange, onFollowChange, onComments, onShare } = props;
   const { toast } = useToast();
   const requireUser = useRequireUser();
   const video = useRef<HTMLVideoElement>(null);
@@ -179,7 +181,11 @@ export function ReelItem(props: ReelItemProps) {
             playsInline
             preload={active ? 'auto' : 'metadata'}
             aria-label={`Video by ${post.author.displayName}`}
-            onLoadedMetadata={(event) => setPortrait(event.currentTarget.videoWidth / event.currentTarget.videoHeight < 0.8)}
+            onLoadedMetadata={(event) => {
+              const { videoWidth, videoHeight } = event.currentTarget;
+              setPortrait(videoWidth / videoHeight < 0.8);
+              if (videoWidth && videoHeight) onShape?.(post.id, videoWidth, videoHeight);
+            }}
             onWaiting={() => setBuffering(true)}
             onPlaying={() => setBuffering(false)}
             onCanPlay={() => setBuffering(false)}
@@ -235,7 +241,7 @@ export function ReelItem(props: ReelItemProps) {
         {/* Mute */}
         <button
           type="button"
-          onClick={() => onMutedChange(!muted)}
+          onClick={() => onMutedChange(!muted, true)}
           aria-label={muted ? 'Turn sound on' : 'Mute'}
           aria-pressed={!muted}
           className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"

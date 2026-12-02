@@ -49,7 +49,7 @@ function ToggleRow({ title, description, checked, saving, onChange }: ToggleRowP
 export function SettingsPage() {
   usePageMeta('Settings · realfeed.', 'Manage your identity, privacy, and how realfeed. feels.');
   // RequireAuth guarantees these are loaded.
-  const { user, profile, settings, setProfile, setSettings, signOut } = useAuth();
+  const { user, profile, settings, setProfile, setSettings, signOut, isAdmin } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -147,6 +147,17 @@ export function SettingsPage() {
         <h1 className="font-headline text-headline-lg-mobile text-on-surface md:text-headline-lg">Settings</h1>
         <p className="font-body text-body-md text-on-surface-variant">Manage your identity, privacy, and how realfeed. feels.</p>
       </section>
+
+      {isAdmin && (
+        <Link to="/admin" className="card flex items-center gap-sm p-md hover:border-on-surface-variant">
+          <Icon name="dashboard" className="text-[20px] text-on-surface" />
+          <span className="flex-1">
+            <span className="block font-label text-label-lg text-on-surface">Admin dashboard</span>
+            <span className="block font-body text-body-sm text-on-surface-variant">Users, analytics, reports and data usage</span>
+          </span>
+          <Icon name="chevron_right" className="text-[20px] text-on-surface-variant" />
+        </Link>
+      )}
 
       {savedBanner && (
         <div role="status" className="flex items-center justify-between gap-sm rounded border border-primary bg-brand-lime px-md py-3 text-on-brand-lime">

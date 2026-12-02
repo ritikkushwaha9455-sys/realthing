@@ -377,3 +377,29 @@ Instagram-style stories that disappear after 24 hours.
 - **Privacy:** private accounts' stories are only shown to accepted followers; blocked people never see each other's stories. The 24-hour limit is enforced by the database itself (row-level security and the storage rules), not just the app.
 - **Not included yet:** a music sticker (needs a licensed music library), and video trimming is applied when playing — the full file is still uploaded.
 - **Setup:** run `supabase/upgrade-stories.sql` in the Supabase SQL Editor once. Run it after `upgrade-messages.sql`, `upgrade-usernames-reels.sql` and `upgrade-verification.sql`. Fresh installs get everything from `schema.sql`.
+
+## Admin dashboard (v2) and data usage
+
+Open **/admin** (or Settings → Admin dashboard, or the dashboard icon in the phone header). Only accounts in `public.admins` get in; every number comes from server functions that check `is_admin()` themselves, so other accounts get an error even through the API.
+
+- **Sections:** Overview, Analytics, Posts, Reels, Stories, Comments, Messages overview (counts only — chats stay private), Users, Reports, Verification, Storage & usage, Settings. Sidebar on computers, a menu drawer on phones.
+- **Dates:** Today, 7, 30, 90 days or a custom range (up to 366 days). Charts are drawn from real rows; CSV export for analytics, users (no emails) and content lists.
+- **Active users:** signed-in people who opened a page, posted, replied, liked, messaged or used stories. Page visits are only counted since visitor counting was switched on, and the dashboard says so.
+- **Storage & usage (/admin/usage):** database size and biggest tables, files by bucket and type (photos, videos, stories, profile pictures, message attachments), uploads per day, who uses the most space, daily size history, and a button to delete expired story files. Bandwidth, realtime connections and billing quotas are not visible from the database — use **Open Supabase Usage Dashboard**. Plan limits for the warnings default to the Supabase Free plan and can be changed in Settings.
+- **Setup:** run `supabase/upgrade-admin-usage-follows.sql` once (after `upgrade-messages.sql`, `upgrade-usernames-reels.sql`, `upgrade-verification.sql`, and ideally `upgrade-stories.sql`). With pg_cron turned on, a size snapshot is also saved every night.
+
+## Followers and following lists
+
+Tap **Followers** or **Following** on any profile: a full-screen list on phones, a panel on computers, with search, Follow/Following buttons, "Follows you", and **Remove** for your own followers. Lists come from `list_follows()`, which follows the same privacy as posts (private accounts: approved followers only) and hides blocked and paused accounts.
+
+## Story camera
+
+**Add to your story** opens the camera: tap the big button for a photo, hold it to record (or switch to Video and tap start/stop), gallery at the bottom left, front/back camera switch at the bottom right, Text for a text story. The microphone is only asked for when you first record. If the camera is blocked or missing, the gallery and text stories still work. Camera tracks are stopped as soon as you leave the camera.
+
+## Video autoplay
+
+Feed videos load when they get close to the screen and play by themselves when at least 60% visible — one at a time, the most visible one. Sound is tried first; if the browser blocks it, the video plays muted with a "Tap for sound" button, and your sound choice is remembered for the rest of the session (also in Reels). Pausing is respected, videos pause when the tab is hidden, and Data Saver turns autoplay off. Reels only show vertical videos.
+
+## Google AdSense
+
+`index.html` loads the AdSense script once (`ca-pub-1235850827302516`, Auto ads) and `public/ads.txt` holds the matching line. Turn ads on/off, exclude pages and check approval and earnings in the AdSense dashboard.

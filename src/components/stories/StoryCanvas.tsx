@@ -57,7 +57,7 @@ export function StoryCanvas({
 }: StoryCanvasProps) {
   const layout = story.layout ?? {};
   const mediaStyle: CSSProperties = {
-    transform: `translate(${(layout.offsetX ?? 0) * 100}%, ${(layout.offsetY ?? 0) * 100}%) scale(${layout.zoom ?? 1})`,
+    transform: `translate(${(layout.offsetX ?? 0) * 100}%, ${(layout.offsetY ?? 0) * 100}%) scale(${layout.zoom ?? 1})${layout.mirror ? ' scaleX(-1)' : ''}`,
   };
   const fitClass = layout.fit === 'fit' ? 'object-contain' : 'object-cover';
 

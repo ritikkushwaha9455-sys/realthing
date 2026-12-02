@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (296 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (356 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -636,7 +636,7 @@ select pg_temp.act('55555555-5555-5555-5555-555555555555');
 insert into storage.objects (bucket_id, name, owner) values ('stories', '55555555-5555-5555-5555-555555555555/a.jpg', '55555555-5555-5555-5555-555555555555');
 insert into public.stories (author_id, kind, media_path) values ('55555555-5555-5555-5555-555555555555', 'photo', '55555555-5555-5555-5555-555555555555/a.jpg') returning id as s3 \gset
 select pg_temp.expect_error('cannot upload into someone else''s folder', $$insert into storage.objects (bucket_id, name) values ('stories', '44444444-4444-4444-4444-444444444444/b.jpg')$$);
-select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.act('22222222-2222-2222-2222-222222222222');
 select pg_temp.check('viewers can open an active story file', (select count(*) from storage.objects where bucket_id = 'stories') = 1);
 
 -- 24-hour expiry
@@ -645,6 +645,7 @@ update public.stories set expires_at = now() - interval '1 minute' where id in (
 set role authenticated;
 select pg_temp.act('11111111-1111-1111-1111-111111111111');
 select pg_temp.check('expired stories are gone for viewers', (select count(*) from public.stories where id in (:'s1', :'s3')) = 0 and not exists (select 1 from public.list_story_rings() where author_id = '55555555-5555-5555-5555-555555555555'));
+select pg_temp.act('22222222-2222-2222-2222-222222222222');
 select pg_temp.check('expired story files no longer open', (select count(*) from storage.objects where bucket_id = 'stories') = 0);
 select pg_temp.expect_error('no voting on an expired story', $$select public.vote_story_poll('$$ || :'s1' || $$', 'p1', 1)$$);
 select pg_temp.act('55555555-5555-5555-5555-555555555555');
@@ -652,3 +653,118 @@ select pg_temp.check('expired for the owner too', (select count(*) from public.s
 insert into public.stories (author_id, kind) values ('55555555-5555-5555-5555-555555555555', 'text') returning id as s4 \gset
 select pg_temp.check('delete your own story', pg_temp.rows_affected($$delete from public.stories where id = '$$ || :'s4' || $$'$$) = 1);
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- Dashboard v2, data usage, follower lists
+-- ---------------------------------------------------------------------------
+reset role;
+select count(*) as n_users from auth.users \gset
+select count(*) as n_reels from public.posts where type = 'reel' \gset
+select count(*) as n_posts from public.posts where type <> 'reel' \gset
+select count(*) as n_files from storage.objects \gset
+select coalesce(sum((metadata ->> 'size')::bigint), 0) as n_bytes from storage.objects \gset
+select count(*) as n_profiles from public.profiles \gset
+select count(*) as alice_followers from public.follows where following_id = '11111111-1111-1111-1111-111111111111' and status = 'accepted' \gset
+
+set role authenticated;
+select pg_temp.act('22222222-2222-2222-2222-222222222222');
+select pg_temp.expect_error('non-admin cannot read analytics', $$select public.admin_analytics()$$);
+select pg_temp.expect_error('non-admin cannot read data usage', $$select public.admin_usage()$$);
+select pg_temp.expect_error('non-admin cannot list story files to clean', $$select * from public.admin_story_cleanup_list()$$);
+select pg_temp.expect_error('non-admin cannot delete expired stories', $$select public.admin_delete_expired_stories()$$);
+select pg_temp.expect_error('non-admin cannot list stories for moderation', $$select public.admin_story_list()$$);
+select pg_temp.expect_error('non-admin cannot list admins', $$select * from public.admin_list_admins()$$);
+select pg_temp.expect_error('activity helper is internal', $$select * from public.admin_activity_events(now() - interval '1 day', now())$$);
+select pg_temp.expect_error('snapshot helper is internal', $$select public.record_usage_snapshot()$$);
+select pg_temp.expect_error('usage history not readable directly', $$select * from public.usage_snapshots$$);
+reset role;
+set role anon;
+select pg_temp.act('');
+select pg_temp.expect_error('logged-out visitors cannot read analytics', $$select public.admin_analytics()$$);
+select pg_temp.expect_error('logged-out visitors cannot read follower lists', $$select * from public.list_follows('11111111-1111-1111-1111-111111111111', 'followers')$$);
+select public.track_view('99999999-9999-9999-9999-999999999999', 'reels', 'direct', 'mobile');
+reset role;
+select pg_temp.check('visits to Reels are counted as reels', exists (select 1 from public.page_views where visitor_id = '99999999-9999-9999-9999-999999999999' and page = 'reels'));
+
+set role authenticated;
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select public.admin_analytics(null, null, 'Asia/Kolkata') as a \gset
+select pg_temp.check('analytics: member total is real', (:'a'::jsonb -> 'totals' ->> 'users')::int = :n_users);
+select pg_temp.check('analytics: reels counted apart from posts', (:'a'::jsonb -> 'totals' ->> 'reels')::int = :n_reels and (:'a'::jsonb -> 'totals' ->> 'posts')::int = :n_posts);
+select pg_temp.check('analytics: default range is the last 7 days', jsonb_array_length(:'a'::jsonb -> 'series') = 7);
+select pg_temp.check('analytics: people who did something today are active', (:'a'::jsonb -> 'active' ->> 'today')::int >= 2);
+select pg_temp.check('analytics: 30-day active >= 7-day >= today', (:'a'::jsonb -> 'active' ->> 'd30')::int >= (:'a'::jsonb -> 'active' ->> 'd7')::int and (:'a'::jsonb -> 'active' ->> 'd7')::int >= (:'a'::jsonb -> 'active' ->> 'today')::int);
+select pg_temp.check('analytics: messages, stories, verification included', (:'a'::jsonb -> 'totals') ?& array['messages', 'conversations', 'stories', 'stories_active', 'verification_pending']);
+select pg_temp.check('analytics: message and story charts per day', jsonb_array_length(:'a'::jsonb -> 'messages_by_day') = 7 and jsonb_array_length(:'a'::jsonb -> 'stories_by_day') = 7 and jsonb_array_length(:'a'::jsonb -> 'storage_by_day') = 7);
+select pg_temp.check('analytics: recent activity (max 12)', jsonb_array_length(:'a'::jsonb -> 'recent') between 1 and 12);
+select pg_temp.check('analytics: today''s posts in the chart', ((:'a'::jsonb -> 'series' -> 6) ->> 'posts')::int + ((:'a'::jsonb -> 'series' -> 6) ->> 'reels')::int >= 1);
+select pg_temp.check('analytics: custom 30-day range', jsonb_array_length(public.admin_analytics(current_date - 29, current_date, 'UTC') -> 'series') = 30);
+select pg_temp.check('analytics: reversed dates are swapped', jsonb_array_length(public.admin_analytics(current_date, current_date - 2, 'UTC') -> 'series') = 3);
+select pg_temp.check('analytics: range capped at 366 days', jsonb_array_length(public.admin_analytics('2000-01-01', current_date, 'UTC') -> 'series') = 366);
+select pg_temp.check('analytics: future end date stops at today', (public.admin_analytics(current_date - 1, current_date + 10, 'UTC') ->> 'to')::date = (now() at time zone 'UTC')::date);
+select pg_temp.check('analytics: unknown time zone falls back to UTC', public.admin_analytics(null, null, 'Not/AZone') ->> 'timezone' = 'UTC');
+
+select public.admin_usage('Asia/Kolkata') as u \gset
+select pg_temp.check('usage: database size measured', (:'u'::jsonb -> 'database' ->> 'bytes')::bigint > 0);
+select pg_temp.check('usage: biggest tables listed', jsonb_array_length(:'u'::jsonb -> 'database' -> 'tables') between 1 and 12 and exists (select 1 from jsonb_array_elements(:'u'::jsonb -> 'database' -> 'tables') t where t ->> 'name' = 'posts'));
+select pg_temp.check('usage: file totals match storage', (:'u'::jsonb -> 'storage' ->> 'total_files')::int = :n_files and (:'u'::jsonb -> 'storage' ->> 'total_bytes')::bigint = :n_bytes);
+select pg_temp.check('usage: files per bucket', exists (select 1 from jsonb_array_elements(:'u'::jsonb -> 'storage' -> 'buckets') b where b ->> 'bucket' = 'stories'));
+select pg_temp.check('usage: 30 days of uploads', jsonb_array_length(:'u'::jsonb -> 'storage' -> 'uploads_by_day') = 30);
+select pg_temp.check('usage: today''s snapshot saved', jsonb_array_length(:'u'::jsonb -> 'history') = 1);
+select pg_temp.check('usage: one snapshot per day', jsonb_array_length(public.admin_usage() -> 'history') = 1);
+select pg_temp.check('usage: expired story files found', (:'u'::jsonb -> 'stories_cleanup' ->> 'expired_files')::int = 1 and (:'u'::jsonb -> 'stories_cleanup' ->> 'expired_rows')::int >= 2);
+select pg_temp.check('dashboard: storage counts every bucket', (public.admin_stats('UTC') ->> 'storage_bytes')::bigint = :n_bytes);
+
+-- clean-up of expired stories
+select pg_temp.check('cleanup lists the expired story file', (select count(*) from public.admin_story_cleanup_list() where reason = 'expired' and path = '55555555-5555-5555-5555-555555555555/a.jpg') = 1);
+select pg_temp.check('rows with a file still stored are kept', public.admin_delete_expired_stories() >= 1 and (select count(*) from public.admin_story_cleanup_list() where reason = 'expired') = 1);
+select pg_temp.check('admins can remove an expired story file', pg_temp.rows_affected($$delete from storage.objects where bucket_id = 'stories' and name = '55555555-5555-5555-5555-555555555555/a.jpg'$$) = 1);
+select pg_temp.check('then the expired story row goes too', public.admin_delete_expired_stories() = 1 and (public.admin_usage() -> 'stories_cleanup' ->> 'expired_rows')::int = 0);
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+insert into storage.objects (bucket_id, name, owner) values ('stories', '55555555-5555-5555-5555-555555555555/b.jpg', '55555555-5555-5555-5555-555555555555');
+insert into public.stories (author_id, kind, media_path) values ('55555555-5555-5555-5555-555555555555', 'photo', '55555555-5555-5555-5555-555555555555/b.jpg') returning id as s5 \gset
+select pg_temp.act('22222222-2222-2222-2222-222222222222');
+select pg_temp.check('others cannot delete someone''s story file', pg_temp.rows_affected($$delete from storage.objects where bucket_id = 'stories' and name = '55555555-5555-5555-5555-555555555555/b.jpg'$$) = 0);
+select pg_temp.check('others cannot delete someone''s story', pg_temp.rows_affected($$delete from public.stories where id = '$$ || :'s5' || $$'$$) = 0);
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('cleanup ignores active stories', not exists (select 1 from public.admin_story_cleanup_list() where path = '55555555-5555-5555-5555-555555555555/b.jpg'));
+select pg_temp.check('story list for moderation', exists (select 1 from jsonb_array_elements(public.admin_story_list()) s where s ->> 'id' = :'s5' and (s ->> 'active')::boolean));
+select pg_temp.check('admins can remove any story', pg_temp.rows_affected($$delete from public.stories where id = '$$ || :'s5' || $$'$$) = 1);
+
+-- members list v2
+select pg_temp.check('users v2: total count for paging', (select total_count from public.admin_users(null, 'newest', 1, 0, 'all') limit 1) = :n_profiles);
+select pg_temp.check('users v2: verified filter', not exists (select 1 from public.admin_users(null, 'newest', 200, 0, 'verified') where not is_verified));
+select pg_temp.check('users v2: admins filter', (select array_agg(id) from public.admin_users(null, 'newest', 200, 0, 'admins')) = array['11111111-1111-1111-1111-111111111111'::uuid]);
+select pg_temp.check('users v2: real follower counts', (select followers from public.admin_users(null, 'newest', 200, 0, 'all') where id = '11111111-1111-1111-1111-111111111111') = :alice_followers);
+select pg_temp.check('users v2: sort by followers', (select handle from public.admin_users(null, 'followers', 1, 0, 'all')) is not null);
+select pg_temp.check('admin list shows the admins', (select array_agg(email) from public.admin_list_admins()) = array['alice@example.com']);
+
+-- follower lists
+reset role;
+update public.profiles set is_private = false, deactivated_at = null where id in ('11111111-1111-1111-1111-111111111111', '44444444-4444-4444-4444-444444444444', '55555555-5555-5555-5555-555555555555');
+update public.profiles set is_private = true, deactivated_at = null where id = '33333333-3333-3333-3333-333333333333';
+insert into public.follows (follower_id, following_id) values ('44444444-4444-4444-4444-444444444444', '11111111-1111-1111-1111-111111111111'), ('55555555-5555-5555-5555-555555555555', '11111111-1111-1111-1111-111111111111'), ('55555555-5555-5555-5555-555555555555', '33333333-3333-3333-3333-333333333333') on conflict do nothing;
+update public.follows set status = 'accepted' where (follower_id = '44444444-4444-4444-4444-444444444444' and following_id = '11111111-1111-1111-1111-111111111111') or (follower_id = '55555555-5555-5555-5555-555555555555' and following_id in ('11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333'));
+delete from public.follows where follower_id = '44444444-4444-4444-4444-444444444444' and following_id = '33333333-3333-3333-3333-333333333333';
+select count(*) as a_followers from public.follows f join public.profiles p on p.id = f.follower_id
+ where f.following_id = '11111111-1111-1111-1111-111111111111' and f.status = 'accepted' and p.deactivated_at is null \gset
+select handle as a_handle from public.profiles where id = '11111111-1111-1111-1111-111111111111' \gset
+set role authenticated;
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('followers list matches the real count', (select count(*) from public.list_follows('11111111-1111-1111-1111-111111111111', 'followers')) = :a_followers and :a_followers >= 2);
+select pg_temp.check('you appear first in a list you are in', (select id from public.list_follows('11111111-1111-1111-1111-111111111111', 'followers') limit 1) = '55555555-5555-5555-5555-555555555555');
+select pg_temp.check('following list shows who they follow', exists (select 1 from public.list_follows('55555555-5555-5555-5555-555555555555', 'following') where id = '11111111-1111-1111-1111-111111111111'));
+select pg_temp.check('search inside a list', (select count(*) from public.list_follows('55555555-5555-5555-5555-555555555555', 'following', left(:'a_handle', 3))) >= 1 and (select count(*) from public.list_follows('55555555-5555-5555-5555-555555555555', 'following', 'zzzqq')) = 0);
+select pg_temp.check('private account: approved follower can see its lists', (select count(*) from public.list_follows('33333333-3333-3333-3333-333333333333', 'followers')) >= 1);
+select pg_temp.check('list says who follows you back', (select follows_me from public.list_follows('55555555-5555-5555-5555-555555555555', 'following') where id = '11111111-1111-1111-1111-111111111111') = exists (select 1 from public.follows where follower_id = '11111111-1111-1111-1111-111111111111' and following_id = '55555555-5555-5555-5555-555555555555' and status = 'accepted'));
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('list shows your own follow status', (select my_status from public.list_follows('55555555-5555-5555-5555-555555555555', 'following') where id = '11111111-1111-1111-1111-111111111111') = 'accepted' and (select my_status from public.list_follows('11111111-1111-1111-1111-111111111111', 'followers') where id = '55555555-5555-5555-5555-555555555555') = 'none');
+select pg_temp.expect_error('bad list type rejected', $$select * from public.list_follows('11111111-1111-1111-1111-111111111111', 'friends')$$);
+select pg_temp.expect_error('private account: lists hidden from others', $$select * from public.list_follows('33333333-3333-3333-3333-333333333333', 'followers')$$);
+reset role;
+insert into public.blocks (blocker_id, blocked_id) values ('11111111-1111-1111-1111-111111111111', '55555555-5555-5555-5555-555555555555');
+set role authenticated;
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('blocked people are left out of lists', (select count(*) from public.list_follows('11111111-1111-1111-1111-111111111111', 'followers')) = :a_followers - 1 and not exists (select 1 from public.list_follows('11111111-1111-1111-1111-111111111111', 'followers') where id = '55555555-5555-5555-5555-555555555555'));
+reset role;
+delete from public.blocks where blocker_id = '11111111-1111-1111-1111-111111111111' and blocked_id = '55555555-5555-5555-5555-555555555555';

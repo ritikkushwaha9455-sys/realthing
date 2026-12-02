@@ -9,7 +9,7 @@ const SOURCE_SENT_KEY = 'realfeed.source-sent';
 
 type Page =
   | 'home' | 'login' | 'signup' | 'verify' | 'reset' | 'profile' | 'my_profile'
-  | 'post' | 'settings' | 'notifications' | 'guidelines' | 'other';
+  | 'post' | 'settings' | 'notifications' | 'guidelines' | 'explore' | 'reels' | 'messages' | 'story' | 'other';
 
 function visitorId(): string {
   try {
@@ -38,6 +38,10 @@ function pageFor(pathname: string): Page | null {
   if (path === '/settings') return 'settings';
   if (path === '/notifications') return 'notifications';
   if (path === '/guidelines') return 'guidelines';
+  if (path === '/explore') return 'explore';
+  if (path === '/reels') return 'reels';
+  if (path.startsWith('/messages')) return 'messages';
+  if (path.startsWith('/stories/')) return 'story';
   return 'other';
 }
 

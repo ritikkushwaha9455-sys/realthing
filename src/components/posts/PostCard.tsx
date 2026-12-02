@@ -236,7 +236,7 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
             {caption}
           </div>
           {post.mediaUrl ? (
-            <ReelPlayer src={post.mediaUrl} label={`reel by ${post.author.displayName}`} />
+            <ReelPlayer src={post.mediaUrl} poster={post.posterUrl} label={`video by @${post.author.handle}`} />
           ) : (
             <div className="mx-md overflow-hidden rounded-md">
               <MediaUnavailable label="This reel isn’t available right now." />

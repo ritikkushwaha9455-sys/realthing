@@ -59,3 +59,46 @@ export async function respondToRequest(userId: string, followerId: string, appro
     : await supabase.from('follows').delete().match(match);
   if (error) throw error;
 }
+
+export type FollowListKind = 'followers' | 'following';
+export interface FollowListEntry {
+  id: string;
+  handle: string;
+  displayName: string;
+  avatarUrl: string | null;
+  bio: string;
+  isVerified: boolean;
+  isPrivate: boolean;
+  myStatus: FollowStatus;
+  followsMe: boolean;
+}
+export const FOLLOW_PAGE = 30;
+
+/** Real followers / following from the database (private accounts: approved followers only). */
+export async function fetchFollowList(userId: string, kind: FollowListKind, search: string, offset: number): Promise<FollowListEntry[]> {
+  const { data, error } = await supabase.rpc('list_follows', {
+    p_user: userId,
+    p_kind: kind,
+    p_search: search || null,
+    p_limit: FOLLOW_PAGE,
+    p_offset: offset,
+  });
+  if (error) throw error;
+  return ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+    id: row.id as string,
+    handle: row.handle as string,
+    displayName: row.display_name as string,
+    avatarUrl: (row.avatar_url as string | null) ?? null,
+    bio: (row.bio as string | null) ?? '',
+    isVerified: Boolean(row.is_verified),
+    isPrivate: Boolean(row.is_private),
+    myStatus: ((row.my_status as FollowStatus | null) ?? 'none'),
+    followsMe: Boolean(row.follows_me),
+  }));
+}
+
+/** Remove someone who follows you (they are not told). */
+export async function removeFollower(userId: string, followerId: string) {
+  const { error } = await supabase.from('follows').delete().match({ follower_id: followerId, following_id: userId });
+  if (error) throw error;
+}

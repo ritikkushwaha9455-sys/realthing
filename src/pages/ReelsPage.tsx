@@ -9,10 +9,10 @@ import { useComposer } from '../context/ComposerContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { fetchFeed, fetchPost } from '../services/posts';
 import { fetchFollowingIds } from '../services/social';
+import { setSoundPref, soundPref } from '../lib/sound';
 import type { FollowStatus, Post } from '../types/models';
 
 const LAST_KEY = 'realfeed.reels.last';
-const MUTED_KEY = 'realfeed.reels.muted';
 const isReel = (post: Post) => post.type === 'reel' && Boolean(post.mediaUrl);
 const session = {
   get: (key: string) => {
@@ -45,7 +45,8 @@ export function ReelsPage() {
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [active, setActive] = useState(0);
-  const [muted, setMuted] = useState(() => session.get(MUTED_KEY) !== 'false');
+  // Sound on by default (shared with the feed); the browser may still force muted playback.
+  const [muted, setMuted] = useState(() => soundPref() === 'off');
   const [following, setFollowing] = useState<Map<string, FollowStatus>>(new Map());
   const [commentsFor, setCommentsFor] = useState<Post | null>(null);
   const [shareFor, setShareFor] = useState<Post | null>(null);
@@ -166,14 +167,16 @@ export function ReelsPage() {
         event.preventDefault();
         setPlayToggle((value) => value + 1);
       } else if (event.key === 'm') {
-        setMuted((value) => !value);
+        setMuted((value) => {
+          setSoundPref(value ? 'on' : 'off');
+          return !value;
+        });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [active, reels.length, go, commentsFor, shareFor]);
 
-  useEffect(() => session.set(MUTED_KEY, String(muted)), [muted]);
 
   // The viewer owns the screen: stop the page behind it from scrolling.
   useEffect(() => {
@@ -185,7 +188,25 @@ export function ReelsPage() {
   }, []);
 
   const replace = (next: Post) => setReels((list) => list.map((post) => (post.id === next.id ? next : post)));
-  const onMutedChange = useCallback((value: boolean) => setMuted(value), []);
+  const onMutedChange = useCallback((value: boolean, byUser = false) => {
+    setMuted(value);
+    if (byUser) setSoundPref(value ? 'off' : 'on'); // only a person's choice is remembered
+  }, []);
+
+  // Reels are vertical: a landscape video found ahead of you is left out (a shared link still opens it).
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const onShape = useCallback(
+    (id: string, width: number, height: number) => {
+      if (width <= height || id === params.get('id')) return;
+      setReels((list) => {
+        const index = list.findIndex((post) => post.id === id);
+        if (index < 0 || index < activeRef.current || list.length <= 1) return list;
+        return list.filter((post) => post.id !== id);
+      });
+    },
+    [params],
+  );
 
   return (
     <div className="fixed inset-x-0 top-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-[35] bg-black text-white lg:bottom-0" style={{ colorScheme: 'dark' }}>
@@ -236,6 +257,7 @@ export function ReelsPage() {
               followStatus={following.get(post.author.id) ?? 'none'}
               playToggle={index === active ? playToggle : 0}
               onMutedChange={onMutedChange}
+              onShape={onShape}
               onChange={replace}
               onFollowChange={(authorId, value) => setFollowing((map) => new Map(map).set(authorId, value))}
               onComments={setCommentsFor}

@@ -26,6 +26,12 @@ export function App() {
       <Route path="/verify" element={<VerifyPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
+      {/* Admin dashboard has its own layout, separate from the social app. */}
+      <Route element={<RequireAuth />}>
+        <Route path="/admin" element={<AdminPage />} />
+        <Route path="/admin/:section" element={<AdminPage />} />
+      </Route>
+
       <Route element={<AppLayout />}>
         <Route index element={<HomePage />} />
         <Route path="/explore" element={<ExplorePage />} />
@@ -40,7 +46,6 @@ export function App() {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/messages" element={<MessagesPage />} />
           <Route path="/messages/:conversationId" element={<MessagesPage />} />
-          <Route path="/admin" element={<AdminPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>

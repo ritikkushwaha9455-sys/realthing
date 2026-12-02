@@ -44,6 +44,8 @@ export interface StoryLayout {
   trimStart?: number;
   trimEnd?: number;
   muted?: boolean;
+  /** Front-camera video: show it flipped like the preview. */
+  mirror?: boolean;
 }
 
 export interface Story {

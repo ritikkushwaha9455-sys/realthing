@@ -15,10 +15,12 @@ interface ProfileHeaderProps {
   onFollowChange: (status: FollowStatus) => void;
   onEdit: () => void;
   onShare: () => void;
+  /** Opens the Followers / Following list. Left out when the lists are private to this viewer. */
+  onOpenList?: (kind: 'followers' | 'following') => void;
 }
 
 /** Pink cover, avatar, actions, bio, details and counts from the Stitch "My Profile" screen. */
-export function ProfileHeader({ profile, stats, isOwn, followStatus, onFollowChange, onEdit, onShare }: ProfileHeaderProps) {
+export function ProfileHeader({ profile, stats, isOwn, followStatus, onFollowChange, onEdit, onShare, onOpenList }: ProfileHeaderProps) {
   return (
     <section aria-label="Profile overview" className="overflow-hidden rounded-xl border border-outline-variant bg-surface shadow-sm">
       <div className="relative h-36 bg-brand-pink md:h-44" />
@@ -70,20 +72,40 @@ export function ProfileHeader({ profile, stats, isOwn, followStatus, onFollowCha
             </span>
           </div>
 
-          <dl className="mt-xs flex flex-wrap items-center gap-xl border-t border-outline-variant pt-md">
+          <div className="mt-xs flex flex-wrap items-center gap-x-xl gap-y-sm border-t border-outline-variant pt-md">
+            <p className="flex items-baseline gap-xs">
+              <span className="font-title text-title-lg tabular-nums text-on-surface">{stats ? formatCount(stats.posts) : '–'}</span>
+              <span className="font-body text-body-sm text-on-surface-variant">Posts</span>
+            </p>
             {(
               [
-                ['Posts', stats?.posts],
-                ['Following', stats?.following],
-                ['Followers', stats?.followers],
+                ['followers', 'Followers', stats?.followers],
+                ['following', 'Following', stats?.following],
               ] as const
-            ).map(([label, value]) => (
-              <div key={label} className="flex items-baseline gap-xs">
-                <dt className="order-2 font-body text-body-sm text-on-surface-variant">{label}</dt>
-                <dd className="order-1 font-title text-title-lg tabular-nums text-on-surface">{value === undefined ? '–' : formatCount(value)}</dd>
-              </div>
-            ))}
-          </dl>
+            ).map(([kind, label, value]) => {
+              const body = (
+                <>
+                  <span className="font-title text-title-lg tabular-nums text-on-surface">{value === undefined ? '–' : formatCount(value)}</span>
+                  <span className="font-body text-body-sm text-on-surface-variant">{label}</span>
+                </>
+              );
+              return onOpenList ? (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => onOpenList(kind)}
+                  aria-label={`${value === undefined ? '' : `${formatCount(value)} `}${label.toLowerCase()}, show list`}
+                  className="-mx-1 flex items-baseline gap-xs rounded-md px-1 py-0.5 transition-colors hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  {body}
+                </button>
+              ) : (
+                <p key={kind} className="flex items-baseline gap-xs" title="Private account">
+                  {body}
+                </p>
+              );
+            })}
+          </div>
         </div>
       </div>
     </section>
