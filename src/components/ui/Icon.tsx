@@ -142,16 +142,18 @@ interface IconProps {
   /** Size comes from the font size, e.g. "text-[18px]". */
   className?: string;
   filled?: boolean;
+  /** Line thickness (default 1.9). */
+  strokeWidth?: number;
 }
 
 /** Decorative icon: always give the surrounding button or link a label. */
-export function Icon({ name, className = '', filled = false }: IconProps) {
+export function Icon({ name, className = '', filled = false, strokeWidth = 1.9 }: IconProps) {
   const Component = ICONS[name] ?? CircleAlert;
   if (import.meta.env.DEV && !ICONS[name]) console.warn(`Unknown icon "${name}"`);
   return (
     <Component
       size="1em"
-      strokeWidth={1.9}
+      strokeWidth={strokeWidth}
       fill={filled ? 'currentColor' : 'none'}
       aria-hidden="true"
       focusable="false"

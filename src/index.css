@@ -245,6 +245,4 @@
   position: absolute;
   inset: -12px -8px;
 }
-.tap-target {
-  position: relative;
-}
+/* .tap-target needs a positioned element: pair it with `relative` or `absolute`. */

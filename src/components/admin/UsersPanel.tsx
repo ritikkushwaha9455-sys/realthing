@@ -202,7 +202,7 @@ export function UsersPanel({ refreshKey }: { refreshKey: number }) {
             </ul>
 
             {/* Larger screens: table */}
-            <div className="hidden overflow-x-auto md:block">
+            <div className="relative hidden overflow-x-auto md:block">
               <table className="w-full min-w-[860px] text-left font-body text-body-sm">
                 <thead className="bg-surface-secondary text-on-surface-variant">
                   <tr>

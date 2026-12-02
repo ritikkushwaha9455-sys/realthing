@@ -405,6 +405,12 @@ Tap **Followers** or **Following** on any profile: a full-screen list on phones,
 
 Feed videos load when they get close to the screen and play by themselves when at least 60% visible — one at a time, the most visible one. Sound is tried first; if the browser blocks it, the video plays muted with a "Tap for sound" button, and your sound choice is remembered for the rest of the session (also in Reels). Pausing is respected, videos pause when the tab is hidden, and Data Saver turns autoplay off. Reels only show vertical videos.
 
+## Feed videos, stories row and bottom bar (mobile)
+
+- **Feed videos** keep their real shape (read from the poster, then the video): full width of the post on phones and never taller than the space between the header and the bottom bar (on very short screens a little is cropped top/bottom rather than showing side bars); up to 80% of the screen height and centred on bigger screens. Controls float over the video, fade while it plays and come back on tap or hover; the sound button always stays.
+- **Stories row:** your circle first (blue + to add), then new stories (green ring), then ones you've seen (grey ring); 58px photos, 12px usernames with the blue tick, loading placeholders and a short hint when nobody you follow has a story.
+- **Bottom bar:** full width, five equal tabs (Home, Messages, Create, Reels, your photo), 24px Lucide icons, the current tab filled/bolder, unread count on Messages, safe-area padding, light and dark colours. Page content stops above it.
+
 ## Google AdSense
 
 `index.html` loads the AdSense script once (`ca-pub-1235850827302516`, Auto ads) and `public/ads.txt` holds the matching line. Turn ads on/off, exclude pages and check approval and earnings in the AdSense dashboard.

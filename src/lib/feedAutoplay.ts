@@ -41,7 +41,11 @@ function getObserver() {
         }
         schedule();
       },
-      { threshold: [0, 0.2, 0.4, 0.6, 0.75, 0.9, 1] },
+      {
+        threshold: [0, 0.2, 0.4, 0.6, 0.75, 0.9, 1],
+        // Don't count the parts hidden under the sticky header (64px) and, on phones, the bottom bar (56px).
+        rootMargin: `-64px 0px -${window.matchMedia('(max-width: 1023px)').matches ? 56 : 0}px 0px`,
+      },
     );
     document.addEventListener('visibilitychange', schedule);
     window.addEventListener(MEDIA_EVENT, (event) => {
