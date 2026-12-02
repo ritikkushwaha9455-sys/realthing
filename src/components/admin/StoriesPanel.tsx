@@ -65,8 +65,8 @@ export function StoriesPanel({ analytics, refreshKey }: { analytics: AdminQuery<
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col gap-xs sm:flex-row">
-                  {story.active && <Link to={`/stories/${story.id}`} className="pill-outline px-2.5 py-1 text-label-sm">Open</Link>}
-                  <button type="button" onClick={() => setRemoving(story)} className="pill-outline px-2.5 py-1 text-label-sm text-error" aria-label={`Delete story by ${story.handle}`}>
+                  {story.active && <Link to={`/stories/${story.id}`} className="pill-outline min-h-[36px] px-2.5 py-1.5 text-label-sm">Open</Link>}
+                  <button type="button" onClick={() => setRemoving(story)} className="pill-outline min-h-[36px] px-2.5 py-1.5 text-label-sm text-error" aria-label={`Delete story by ${story.handle}`}>
                     Delete
                   </button>
                 </div>

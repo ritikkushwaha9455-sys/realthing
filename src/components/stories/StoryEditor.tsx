@@ -7,7 +7,7 @@ import { uuid } from '../../lib/uuid';
 import { searchProfiles } from '../../services/profiles';
 import {
   STORY_MAX_VIDEO_SECONDS,
-  compressImage,
+  preparePhoto,
   publishStory,
   type Story,
   type StoryElement,
@@ -474,7 +474,7 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
       let blob: Blob | null = file;
       if (kind === 'photo' && file) {
         setBusy('preparing');
-        blob = await compressImage(file);
+        blob = await preparePhoto(file);
       }
       const story = await publishStory(
         { userId: user.id, kind, file: blob, fileType: file?.type, background: snap.background, layout: snap.layout, elements },
@@ -556,11 +556,10 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
       {step === 'choose' && (
         <StoryCamera
           maxSeconds={STORY_MAX_VIDEO_SECONDS}
+          maxVideoBytes={MAX_VIDEO_BYTES}
           error={error}
           onClose={onClose}
-          onPhoto={(photo) => void chooseFile('photo', photo, { from: 'camera' })}
-          onVideo={(video, seconds, mirror) => void chooseFile('video', video, { seconds, mirror, from: 'camera' })}
-          onGallery={(picked) => void chooseFile(picked.type.startsWith('video/') ? 'video' : 'photo', picked, { from: 'gallery' })}
+          onContinue={({ file: picked, kind: pickedKind, seconds, from }) => void chooseFile(pickedKind, picked, { seconds, from })}
           onText={startText}
         />
       )}
@@ -590,7 +589,7 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
             </div>
           </div>
 
-          <div ref={canvasBox} className="relative h-[min(76dvh,calc((100vw-1rem)*16/9))] max-h-[860px] aspect-[9/16] overflow-hidden rounded-2xl">
+          <div ref={canvasBox} className="relative aspect-[9/16] w-[min(100vw,calc((100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))*9/16))] max-w-[480px] overflow-hidden md:w-[min(100vw,calc((100dvh-2rem)*9/16))] md:rounded-2xl">
             <StoryCanvas
               story={canvasStory}
               mode="edit"
@@ -911,18 +910,20 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
       )}
 
       {step === 'preview' && (
-        <div className="relative flex flex-1 flex-col items-center justify-center gap-sm overflow-hidden p-sm">
-          <div className="relative h-[min(76dvh,calc((100vw-1rem)*16/9))] max-h-[860px] aspect-[9/16] overflow-hidden rounded-2xl">
+        <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden">
+          <div className="relative aspect-[9/16] w-[min(100vw,calc((100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))*9/16))] max-w-[480px] overflow-hidden md:w-[min(100vw,calc((100dvh-2rem)*9/16))] md:rounded-2xl">
             <StoryCanvas story={canvasStory} mode="view" videoRef={previewVideo} videoMuted={snap.layout.muted ?? false} className="h-full w-full" />
           </div>
-          {errorLine}
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setStep('edit')} disabled={Boolean(busy)} className="rounded-full bg-white/15 px-4 py-2.5 text-sm font-bold hover:bg-white/25">
-              Back to edit
-            </button>
-            <button type="button" onClick={share} disabled={Boolean(busy)} className="rounded-full bg-white px-5 py-2.5 text-sm font-bold text-black disabled:opacity-60">
-              {shareLabel}
-            </button>
+          <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 bg-gradient-to-t from-black/50 to-transparent p-sm pt-lg">
+            {errorLine}
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setStep('edit')} disabled={Boolean(busy)} className="min-h-[44px] rounded-full bg-white/15 px-4 text-sm font-bold backdrop-blur hover:bg-white/25">
+                Back to edit
+              </button>
+              <button type="button" onClick={share} disabled={Boolean(busy)} className="min-h-[44px] rounded-full bg-white px-5 text-sm font-bold text-black disabled:opacity-60">
+                {shareLabel}
+              </button>
+            </div>
           </div>
         </div>
       )}

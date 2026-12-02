@@ -95,7 +95,7 @@ export function ProfileHeader({ profile, stats, isOwn, followStatus, onFollowCha
                   type="button"
                   onClick={() => onOpenList(kind)}
                   aria-label={`${value === undefined ? '' : `${formatCount(value)} `}${label.toLowerCase()}, show list`}
-                  className="-mx-1 flex items-baseline gap-xs rounded-md px-1 py-0.5 transition-colors hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="-mx-1.5 flex min-h-[40px] items-center gap-xs rounded-md px-1.5 transition-colors hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   {body}
                 </button>

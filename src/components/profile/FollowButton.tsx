@@ -57,7 +57,7 @@ export function FollowButton({ targetId, status, onChange, compact = false, name
       aria-label={name ? `${LABELS[status]} ${name}` : undefined}
       className={
         compact
-          ? `${status === 'none' ? 'btn-primary' : 'btn-secondary'} min-w-[6.5rem] justify-center px-3 py-1.5 text-label-md`
+          ? `${status === 'none' ? 'btn-primary' : 'btn-secondary'} min-h-[36px] min-w-[6.5rem] justify-center px-3 py-1.5 text-label-md`
           : status === 'none'
             ? 'btn-primary py-2.5'
             : 'btn-secondary px-md py-2.5'

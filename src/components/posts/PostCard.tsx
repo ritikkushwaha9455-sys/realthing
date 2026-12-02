@@ -196,7 +196,7 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
 
   let card: ReactNode;
   const surfaceCard =
-    'overflow-hidden rounded-lg border border-outline-variant bg-surface text-on-surface shadow-sm transition-shadow duration-state-change hover:shadow-md';
+    '-mx-md overflow-hidden border-y border-outline-variant bg-surface text-on-surface transition-shadow duration-state-change sm:mx-0 sm:rounded-lg sm:border sm:shadow-sm sm:hover:shadow-md';
   // Captions are optional for photos, reels and songs.
   const caption = post.body.trim() ? (
     <p className="whitespace-pre-line break-words text-pretty font-body text-body-md text-on-surface">{post.body}</p>
@@ -238,7 +238,7 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
           {post.mediaUrl ? (
             <ReelPlayer src={post.mediaUrl} poster={post.posterUrl} label={`video by @${post.author.handle}`} />
           ) : (
-            <div className="mx-md overflow-hidden rounded-md">
+            <div className="overflow-hidden sm:mx-md sm:rounded-md">
               <MediaUnavailable label="This reel isn’t available right now." />
             </div>
           )}

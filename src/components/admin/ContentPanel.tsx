@@ -100,8 +100,8 @@ export function ContentPanel({ kind, range, refreshKey }: { kind: ContentKind; r
                   )}
                 </div>
                 <div className="flex shrink-0 flex-col gap-xs sm:flex-row">
-                  <Link to={`/post/${item.postId}`} className="pill-outline px-2.5 py-1 text-label-sm">Open</Link>
-                  <button type="button" onClick={() => setRemoving(item)} className="pill-outline px-2.5 py-1 text-label-sm text-error" aria-label={`Delete ${one} by ${item.author.handle}`}>
+                  <Link to={`/post/${item.postId}`} className="pill-outline min-h-[36px] px-2.5 py-1.5 text-label-sm">Open</Link>
+                  <button type="button" onClick={() => setRemoving(item)} className="pill-outline min-h-[36px] px-2.5 py-1.5 text-label-sm text-error" aria-label={`Delete ${one} by ${item.author.handle}`}>
                     Delete
                   </button>
                 </div>

@@ -61,7 +61,7 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
               aria-controls="sidebar-nav"
               aria-expanded={menuOpen}
               aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              className="icon-btn text-on-surface lg:hidden"
+              className="icon-btn h-10 w-10 shrink-0 text-on-surface lg:hidden"
             >
               <Icon name={menuOpen ? 'close' : 'menu'} className="text-[22px]" />
             </button>
@@ -100,10 +100,10 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
           </div>
         </form>
 
-        <div className="flex items-center gap-sm">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-sm">
           {user ? (
             <>
-              <Link to="/explore" className="chip-btn lg:hidden" aria-label="Search">
+              <Link to="/explore" className="chip-btn h-10 w-10 justify-center p-0 lg:hidden" aria-label="Search">
                 <Icon name="search" className="text-[18px]" />
               </Link>
               <Link to="/messages" className="chip-btn hidden lg:inline-flex" aria-label={`Messages${unreadMessages ? `, ${unreadMessages} unread` : ''}`}>
@@ -112,14 +112,14 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
                 {unreadMessages > 0 && <span className="badge-count">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
               </Link>
               {isAdmin && (
-                <Link to="/admin" className="chip-btn lg:hidden" aria-label="Admin dashboard" title="Admin dashboard">
+                <Link to="/admin" className="chip-btn h-10 w-10 justify-center p-0 lg:hidden" aria-label="Admin dashboard" title="Admin dashboard">
                   <Icon name="dashboard" className="text-[18px]" />
                 </Link>
               )}
-              <Link to="/notifications" className="chip-btn" aria-label={`Activity${unreadCount ? `, ${unreadCount} new` : ''}`}>
+              <Link to="/notifications" className="chip-btn h-10 min-w-10 justify-center p-0 md:h-auto md:px-3 md:py-1.5" aria-label={`Activity${unreadCount ? `, ${unreadCount} new` : ''}`}>
                 <Icon name="notifications" className="text-[18px]" />
                 <span className="hidden md:inline">Activity</span>
-                {unreadCount > 0 && <span className="badge-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+                {unreadCount > 0 && <span className="badge-count absolute -right-1.5 -top-1.5 md:static">{unreadCount > 99 ? '99+' : unreadCount}</span>}
               </Link>
               <Link to="/settings" className="chip-btn hidden sm:inline-flex" aria-label="Settings">
                 <Icon name="settings" className="text-[18px]" />
@@ -128,7 +128,7 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
               <Link
                 to="/profile"
                 aria-label="My profile"
-                className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-outline-variant transition-opacity duration-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-outline-variant transition-opacity duration-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <Avatar name={profile?.displayName ?? user.email ?? 'You'} url={profile?.avatarUrl ?? null} className="h-full w-full" />
               </Link>

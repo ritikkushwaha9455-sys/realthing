@@ -130,7 +130,7 @@ function RangeControl({ range, onChange }: { range: DateRange; onChange: (next: 
             type="button"
             onClick={() => pick(key)}
             aria-pressed={range.key === key}
-            className="shrink-0 whitespace-nowrap rounded-full px-3 py-1 font-label text-label-md text-on-surface-variant transition-colors hover:text-on-surface aria-pressed:bg-surface aria-pressed:text-on-surface aria-pressed:shadow-sm"
+            className="min-h-[32px] shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 font-label text-label-md text-on-surface-variant transition-colors hover:text-on-surface aria-pressed:bg-surface aria-pressed:text-on-surface aria-pressed:shadow-sm"
           >
             {RANGE_LABELS[key]}
           </button>
@@ -181,12 +181,12 @@ export function AdminShell({ section, range, onRangeChange, onRefresh, refreshin
     <div className="min-h-dvh overflow-x-hidden bg-surface-container-low">
       <header className="sticky top-0 z-40 border-b border-outline-variant bg-surface">
         <div className="flex h-14 items-center gap-sm px-md lg:px-lg">
-          <button type="button" onClick={() => setDrawer(true)} aria-label="Open admin menu" aria-expanded={drawer} className="icon-btn text-on-surface lg:hidden">
+          <button type="button" onClick={() => setDrawer(true)} aria-label="Open admin menu" aria-expanded={drawer} className="icon-btn h-10 w-10 shrink-0 text-on-surface lg:hidden">
             <Icon name="menu" className="text-[22px]" />
           </button>
           <Link to="/admin" className="flex shrink-0 items-center gap-xs font-headline text-title-lg text-on-surface">
             <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary font-headline text-[15px] text-on-primary">R</span>
-            <span>Realfeed <span className="font-body text-body-md text-on-surface-variant">Admin</span></span>
+            <span><span className="hidden min-[400px]:inline">Realfeed </span><span className="font-body text-body-md text-on-surface-variant">Admin</span></span>
           </Link>
           <form role="search" onSubmit={submitSearch} className="mx-auto hidden w-full max-w-sm md:block">
             <label htmlFor="admin-search" className="sr-only">Search users</label>
@@ -203,17 +203,17 @@ export function AdminShell({ section, range, onRangeChange, onRefresh, refreshin
             </div>
           </form>
           <div className="ml-auto flex items-center gap-xs md:ml-0">
-            <Link to="/admin/users" className="icon-btn text-on-surface md:hidden" aria-label="Search users">
+            <Link to="/admin/users" className="icon-btn h-10 w-10 shrink-0 text-on-surface md:hidden" aria-label="Search users">
               <Icon name="search" className="text-[20px]" />
             </Link>
-            <button type="button" onClick={onRefresh} className="pill-outline py-1.5" aria-label="Refresh data" title={`Updated ${updatedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`}>
+            <button type="button" onClick={onRefresh} className="pill-outline min-h-[40px] shrink-0 py-1.5" aria-label="Refresh data" title={`Updated ${updatedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`}>
               <Icon name="refresh" className={`text-[16px] ${refreshing ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Refresh</span>
             </button>
             <Link to="/" className="icon-btn hidden text-on-surface sm:inline-flex" aria-label="Back to Realfeed" title="Back to Realfeed">
               <Icon name="home" className="text-[20px]" />
             </Link>
-            <Link to="/profile" aria-label="Your profile" className="inline-flex h-8 w-8 overflow-hidden rounded-full border border-outline-variant">
+            <Link to="/profile" aria-label="Your profile" className="inline-flex h-10 w-10 shrink-0 overflow-hidden rounded-full border border-outline-variant">
               <Avatar name={profile?.displayName ?? user?.email ?? 'Admin'} url={profile?.avatarUrl ?? null} className="h-full w-full" />
             </Link>
           </div>

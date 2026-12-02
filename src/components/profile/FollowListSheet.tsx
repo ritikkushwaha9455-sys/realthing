@@ -226,7 +226,7 @@ export function FollowListSheet({ open, kind, onKindChange, profileId, handle, i
                       <div className="flex shrink-0 items-center gap-xs">
                         {user && <FollowButton compact name={`@${person.handle}`} targetId={person.id} status={person.myStatus} onChange={(next) => changeStatus(person, next)} />}
                         {isOwn && kind === 'followers' && (
-                          <button type="button" onClick={() => setRemoving(person)} className="btn-secondary px-3 py-1.5 text-label-md" aria-label={`Remove @${person.handle} from your followers`}>
+                          <button type="button" onClick={() => setRemoving(person)} className="btn-secondary min-h-[36px] px-3 py-1.5 text-label-md" aria-label={`Remove @${person.handle} from your followers`}>
                             Remove
                           </button>
                         )}

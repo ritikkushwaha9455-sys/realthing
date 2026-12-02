@@ -7,8 +7,12 @@ const linkClass = 'w-fit font-body text-body-sm text-on-surface-variant transiti
 export function SiteFooter() {
   const { user } = useAuth();
   return (
-    <footer className="mt-xl border-t border-outline-variant bg-surface">
-      <div className="mx-auto grid w-full max-w-7xl grid-cols-1 items-start gap-lg px-md py-xl md:grid-cols-12 lg:px-xl">
+    <footer className="mt-lg border-t border-outline-variant bg-surface lg:mt-xl">
+      <div className="flex flex-wrap items-center justify-center gap-x-md gap-y-xs px-md py-md font-body text-body-sm text-on-surface-variant lg:hidden">
+        <Link to="/guidelines" className="inline-flex min-h-[40px] items-center hover:text-on-surface">Community guidelines</Link>
+        <span>© {new Date().getFullYear()} Realfeed</span>
+      </div>
+      <div className="mx-auto hidden w-full max-w-7xl grid-cols-1 items-start gap-lg px-md py-xl md:grid-cols-12 lg:grid lg:px-xl">
         <div className="flex flex-col gap-sm md:col-span-5">
           <BrandLink small />
         </div>

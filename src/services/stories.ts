@@ -141,14 +141,34 @@ async function hydrate(rows: StoryRow[], viewerId: string | null): Promise<Story
 }
 
 /** Photos are re-encoded in the browser (longest side ≤ 1920 px, JPEG) to keep stories light. */
-export async function compressImage(file: File): Promise<Blob> {
+export async function compressImage(file: Blob): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not prepare the photo.'))), 'image/jpeg', 0.85));
+  const context = canvas.getContext('2d');
+  if (context) {
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  }
+  bitmap.close?.();
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not prepare the photo.'))), 'image/jpeg', 0.9));
+}
+
+/** Upload camera JPEGs as they are when already story-sized (no second compression); shrink everything else once. */
+export async function preparePhoto(file: File): Promise<Blob> {
+  if (file.type === 'image/jpeg' && file.size <= 4 * 1024 * 1024) {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const longest = Math.max(bitmap.width, bitmap.height);
+      bitmap.close?.();
+      if (longest <= 1920) return file;
+    } catch {
+      /* fall through to compressing */
+    }
+  }
+  return compressImage(file);
 }
 
 export interface NewStory {

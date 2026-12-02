@@ -394,7 +394,12 @@ Tap **Followers** or **Following** on any profile: a full-screen list on phones,
 
 ## Story camera
 
-**Add to your story** opens the camera: tap the big button for a photo, hold it to record (or switch to Video and tap start/stop), gallery at the bottom left, front/back camera switch at the bottom right, Text for a text story. The microphone is only asked for when you first record. If the camera is blocked or missing, the gallery and text stories still work. Camera tracks are stopped as soon as you leave the camera.
+**Add to your story** opens a full-screen camera (edge to edge, safe-area aware). Tap the big button for a photo, hold it to record (or switch to Video and tap start/stop). Gallery at the bottom left (shows your last photo), front/back switch at the bottom right, flash at the top right on cameras that have a torch, Text for a text story. After a photo or video you get a full-screen review with **Retake** and **Continue**; the camera is switched off while you review and whenever you leave.
+
+- **Switching:** asks for the exact camera (`facingMode: exact`), falls back to the other camera's `deviceId` when a browser ignores `facingMode`, stops the old camera first, ignores stale results when tapped quickly, and is disabled when there is only one camera.
+- **Quality:** asks for 1920×1080 at up to 30 fps (landscape numbers: phones rotate the stream themselves). Photos use the browser's full-resolution photo API where available, otherwise a full-size frame; camera JPEGs up to 1920 px are uploaded without re-compressing. Videos record at about 5 Mbps.
+- **Mirroring:** only the front-camera *preview* is mirrored; saved photos and videos are not.
+- The microphone is only asked for when you first record. If the camera is blocked, missing or taken away, a message explains what to do and the gallery and text stories still work.
 
 ## Video autoplay
 

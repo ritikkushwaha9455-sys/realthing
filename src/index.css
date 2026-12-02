@@ -234,3 +234,17 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Bigger tap areas for small icon buttons, without changing how they look (≈44px targets). */
+.post-action {
+  position: relative;
+}
+.post-action::after,
+.tap-target::after {
+  content: '';
+  position: absolute;
+  inset: -12px -8px;
+}
+.tap-target {
+  position: relative;
+}

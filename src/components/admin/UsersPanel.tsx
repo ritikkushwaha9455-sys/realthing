@@ -188,7 +188,7 @@ export function UsersPanel({ refreshKey }: { refreshKey: number }) {
                       <Link to={`/u/${user.handle}`} className="block hover:underline"><UserName user={user} className="font-label text-label-lg text-on-surface" /></Link>
                       <p className="truncate font-body text-body-sm text-on-surface-variant">{user.displayName}{showEmails && user.email ? ` · ${user.email}` : ''}</p>
                     </div>
-                    <button type="button" onClick={() => setTickFor(user)} className="pill-outline px-2.5 py-1 text-label-sm">{user.isVerified ? 'Remove tick' : 'Give tick'}</button>
+                    <button type="button" onClick={() => setTickFor(user)} className="pill-outline min-h-[36px] px-2.5 py-1.5 text-label-sm">{user.isVerified ? 'Remove tick' : 'Give tick'}</button>
                   </div>
                   <Pills user={user} />
                   <p className="font-body text-body-sm text-on-surface-variant">
@@ -237,8 +237,8 @@ export function UsersPanel({ refreshKey }: { refreshKey: number }) {
                       </td>
                       <td className="px-md py-sm">
                         <div className="flex justify-end gap-xs">
-                          <Link to={`/u/${user.handle}`} className="pill-outline px-2.5 py-1 text-label-sm">View</Link>
-                          <button type="button" onClick={() => setTickFor(user)} className="pill-outline whitespace-nowrap px-2.5 py-1 text-label-sm">
+                          <Link to={`/u/${user.handle}`} className="pill-outline min-h-[36px] px-2.5 py-1.5 text-label-sm">View</Link>
+                          <button type="button" onClick={() => setTickFor(user)} className="pill-outline whitespace-nowrap min-h-[36px] px-2.5 py-1.5 text-label-sm">
                             {user.isVerified ? 'Remove tick' : 'Give tick'}
                           </button>
                         </div>

@@ -2661,14 +2661,10 @@ create policy "Delete your own story files" on storage.objects for delete to aut
 -- -----------------------------------------------------------------------------
 -- 13. Admin dashboard v2, data usage, follower lists (same as upgrade-admin-usage-follows.sql)
 -- -----------------------------------------------------------------------------
-
 do $$
 declare
   missing text[] := '{}';
 begin
-  if to_regclass('public.admins') is null or to_regclass('public.page_views') is null then
-    missing := array_append(missing, 'upgrade-admin-dashboard.sql');
-  end if;
   if to_regclass('public.blocks') is null then missing := array_append(missing, 'upgrade-messages.sql'); end if;
   if to_regclass('public.handle_changes') is null then missing := array_append(missing, 'upgrade-usernames-reels.sql'); end if;
   if not exists (select 1 from information_schema.columns
@@ -2679,6 +2675,175 @@ begin
     raise exception 'Run these SQL files first, in this order: %', array_to_string(missing, ', ');
   end if;
 end $$;
+
+-- -----------------------------------------------------------------------------
+-- 0. Pieces from the earlier moderation + dashboard updates, created here if they
+--    are missing (identical to upgrade-moderation.sql / upgrade-admin-dashboard.sql,
+--    safe to repeat). Without them /admin can't tell who is an admin.
+-- -----------------------------------------------------------------------------
+create table if not exists public.admins (
+  user_id    uuid primary key references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.reports (
+  id          uuid primary key default gen_random_uuid(),
+  post_id     uuid not null references public.posts (id) on delete cascade,
+  reporter_id uuid not null,
+  reason      text not null check (reason in ('spam', 'harassment', 'hate', 'nudity', 'violence', 'copyright', 'privacy', 'other')),
+  details     text not null default '' check (char_length(details) <= 500),
+  status      text not null default 'open' check (status in ('open', 'dismissed')),
+  created_at  timestamptz not null default now(),
+  resolved_at timestamptz,
+  constraint reports_reporter_id_fkey foreign key (reporter_id) references public.profiles (id) on delete cascade,
+  unique (post_id, reporter_id)
+);
+create index if not exists reports_open_idx on public.reports (status, created_at desc);
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.admins where user_id = (select auth.uid()));
+$$;
+
+create or replace function public.can_view_author(target uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select target = (select auth.uid())
+      or public.is_admin()
+      or exists (
+           select 1 from public.profiles pr
+           where pr.id = target
+             and pr.deactivated_at is null
+             and (
+                  not pr.is_private
+               or exists (
+                    select 1 from public.follows f
+                    where f.following_id = target
+                      and f.follower_id = (select auth.uid())
+                      and f.status = 'accepted')));
+$$;
+
+alter table public.admins  enable row level security;
+alter table public.reports enable row level security;
+
+drop policy if exists "People delete their own posts" on public.posts;
+drop policy if exists "People delete their own posts; admins delete any" on public.posts;
+create policy "People delete their own posts; admins delete any"
+  on public.posts for delete to authenticated using (author_id = (select auth.uid()) or public.is_admin());
+
+drop policy if exists "Authors and post owners delete replies" on public.comments;
+create policy "Authors and post owners delete replies"
+  on public.comments for delete to authenticated
+  using (author_id = (select auth.uid())
+         or public.is_admin()
+         or exists (select 1 from public.posts p where p.id = post_id and p.author_id = (select auth.uid())));
+
+drop policy if exists "People report posts they can see" on public.reports;
+create policy "People report posts they can see"
+  on public.reports for insert to authenticated
+  with check (reporter_id = (select auth.uid())
+              and status = 'open'
+              and exists (select 1 from public.posts p where p.id = post_id and p.author_id <> (select auth.uid())));
+drop policy if exists "Reporters see their reports; admins see all" on public.reports;
+create policy "Reporters see their reports; admins see all"
+  on public.reports for select to authenticated
+  using (reporter_id = (select auth.uid()) or public.is_admin());
+drop policy if exists "Admins resolve reports" on public.reports;
+create policy "Admins resolve reports"
+  on public.reports for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "People delete their own post files" on storage.objects;
+drop policy if exists "People delete their own post files; admins delete any" on storage.objects;
+create policy "People delete their own post files; admins delete any"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'post-media'
+         and ((storage.foldername(name))[1] = (select auth.uid())::text or public.is_admin()));
+
+grant select, insert, update, delete on public.reports to authenticated;
+revoke all on public.admins from anon, authenticated;
+grant execute on function public.is_admin() to anon, authenticated;
+
+create table if not exists public.page_views (
+  visitor_id uuid not null,
+  page       text not null check (page in ('home', 'login', 'signup', 'verify', 'reset', 'profile', 'my_profile',
+                                           'post', 'settings', 'notifications', 'guidelines', 'other')),
+  day        date not null default ((now() at time zone 'utc')::date),
+  user_id    uuid references public.profiles (id) on delete set null,
+  source     text not null default 'direct' check (source ~ '^[a-z0-9.-]{1,80}$'),
+  device     text not null default 'desktop' check (device in ('mobile', 'tablet', 'desktop')),
+  created_at timestamptz not null default now(),
+  primary key (visitor_id, page, day)
+);
+create index if not exists page_views_created_idx on public.page_views (created_at);
+alter table public.page_views enable row level security; -- no policies: only the functions below use it
+revoke all on public.page_views from anon, authenticated;
+
+-- Visitor numbers for the dashboard.
+create or replace function public.admin_traffic(p_tz text default 'UTC')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  tz         text := p_tz;
+  day_start  timestamptz;
+  week_start timestamptz := now() - interval '7 days';
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can open the dashboard.' using errcode = '42501';
+  end if;
+  if tz is null or not exists (select 1 from pg_catalog.pg_timezone_names where name = tz) then
+    tz := 'UTC';
+  end if;
+  day_start := date_trunc('day', now() at time zone tz) at time zone tz;
+
+  return jsonb_build_object(
+    'visitors_today', (select count(distinct visitor_id) from public.page_views where created_at >= day_start),
+    'visitors_7d',    (select count(distinct visitor_id) from public.page_views where created_at >= week_start),
+    'visits_today',   (select count(*) from public.page_views where created_at >= day_start),
+    'visits_7d',      (select count(*) from public.page_views where created_at >= week_start),
+    'signed_in_7d',   (select count(distinct user_id) from public.page_views where created_at >= week_start and user_id is not null),
+    'tracking_since', (select min(created_at) from public.page_views),
+    'visitors_by_day', (select jsonb_agg(jsonb_build_object('day', d.day, 'count', (
+                                 select count(distinct v.visitor_id) from public.page_views v
+                                  where (v.created_at at time zone tz)::date = d.day))
+                               order by d.day)
+                          from (select generate_series((now() at time zone tz)::date - 13, (now() at time zone tz)::date, interval '1 day')::date as day) d),
+    'top_pages',  (select coalesce(jsonb_agg(jsonb_build_object('name', page, 'count', n) order by n desc), '[]'::jsonb)
+                     from (select page, count(*) as n from public.page_views where created_at >= week_start
+                            group by page order by n desc limit 8) t),
+    'sources',    (select coalesce(jsonb_agg(jsonb_build_object('name', source, 'count', n) order by n desc), '[]'::jsonb)
+                     from (select source, count(distinct visitor_id) as n from public.page_views where created_at >= week_start
+                            group by source order by n desc limit 6) t),
+    'devices',    (select coalesce(jsonb_object_agg(device, n), '{}'::jsonb)
+                     from (select device, count(distinct visitor_id) as n from public.page_views where created_at >= week_start
+                            group by device) t)
+  );
+end;
+$$;
+revoke execute on function public.admin_traffic(text) from public, anon;
+grant execute on function public.admin_traffic(text) to authenticated;
+
+-- If nobody is an admin yet, the first account (the site owner) becomes the admin.
+insert into public.admins (user_id)
+select p.id from public.profiles p
+ where not exists (select 1 from public.admins)
+ order by p.created_at
+ limit 1
+on conflict do nothing;
+
 
 -- -----------------------------------------------------------------------------
 -- Visitor counts: also count Explore, Reels, Messages and Stories pages.

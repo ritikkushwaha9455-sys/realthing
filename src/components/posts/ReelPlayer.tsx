@@ -120,7 +120,7 @@ export function ReelPlayer({ src, label, poster }: { src: string; label: string;
   const shape = ratio ? Math.min(16 / 9, Math.max(9 / 16, ratio)) : 4 / 5;
 
   return (
-    <div ref={wrapper} className="relative mx-md overflow-hidden rounded-md bg-black" style={{ aspectRatio: String(shape), maxHeight: '75vh' }} data-feed-video>
+    <div ref={wrapper} className="relative overflow-hidden bg-black sm:mx-md sm:rounded-md" style={{ aspectRatio: String(shape), maxHeight: '75vh' }} data-feed-video>
       {failed ? (
         <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-sm px-md text-center text-white">
           <Icon name="error" className="text-[26px] text-white/70" />
@@ -177,15 +177,15 @@ export function ReelPlayer({ src, label, poster }: { src: string; label: string;
       )}
 
       {!failed && autoMuted && muted && playing && (
-        <button type="button" onClick={toggleMute} className="absolute right-sm top-sm inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 font-label text-label-sm text-white backdrop-blur-sm">
+        <button type="button" onClick={toggleMute} className="absolute right-sm top-sm inline-flex min-h-[32px] items-center gap-1 rounded-full bg-black/60 px-3 py-1.5 font-label text-label-sm text-white backdrop-blur-sm">
           <Icon name="volume_off" className="text-[14px]" />
           Tap for sound
         </button>
       )}
 
       {!failed && near && (
-        <div className="absolute inset-x-0 bottom-0 flex items-center gap-sm bg-gradient-to-t from-black/75 to-transparent px-sm pb-sm pt-lg text-white">
-          <button type="button" onClick={togglePlay} aria-label={playing ? `Pause ${label}` : `Play ${label}`} className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+        <div className="absolute inset-x-0 bottom-0 flex items-center gap-md bg-gradient-to-t from-black/75 to-transparent px-sm pb-sm pt-lg text-white">
+          <button type="button" onClick={togglePlay} aria-label={playing ? `Pause ${label}` : `Play ${label}`} className="tap-target rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
             <Icon name={playing ? 'pause' : 'play_arrow'} className="text-[20px]" />
           </button>
           <span className="font-label text-label-sm tabular-nums">{formatDuration(time)}</span>
@@ -204,10 +204,10 @@ export function ReelPlayer({ src, label, poster }: { src: string; label: string;
             style={{ '--progress': mediaProgress(time, duration) } as CSSProperties}
             className="media-range media-range-light min-w-0 flex-1"
           />
-          <button type="button" onClick={toggleMute} aria-label={muted ? 'Turn sound on' : 'Mute'} aria-pressed={!muted} className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          <button type="button" onClick={toggleMute} aria-label={muted ? 'Turn sound on' : 'Mute'} aria-pressed={!muted} className="tap-target rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
             <Icon name={muted ? 'volume_off' : 'volume_up'} className="text-[18px]" />
           </button>
-          <button type="button" onClick={fullscreen} aria-label="Full screen" className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          <button type="button" onClick={fullscreen} aria-label="Full screen" className="tap-target rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
             <Icon name="fullscreen" className="text-[18px]" />
           </button>
         </div>
