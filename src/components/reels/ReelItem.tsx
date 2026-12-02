@@ -9,7 +9,7 @@ import { follow, unfollow } from '../../services/social';
 import type { FollowStatus, Post } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
-import { VerifiedBadge } from '../ui/VerifiedBadge';
+import { UserName } from '../ui/UserName';
 
 interface ReelItemProps {
   post: Post;
@@ -250,10 +250,9 @@ export function ReelItem(props: ReelItemProps) {
             <Link to={`/u/${post.author.handle}`} className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label={`${post.author.displayName}’s profile`}>
               <Avatar name={post.author.displayName} url={post.author.avatarUrl} className="h-9 w-9 ring-1 ring-white/60" />
             </Link>
-            <Link to={`/u/${post.author.handle}`} className="truncate font-label text-label-lg hover:underline">
-              @{post.author.handle}
+            <Link to={`/u/${post.author.handle}`} className="min-w-0 font-label text-label-lg hover:underline">
+              <UserName user={post.author} />
             </Link>
-            {post.author.isVerified && <VerifiedBadge />}
             {!isOwn && (
               <button
                 type="button"

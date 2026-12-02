@@ -4,6 +4,7 @@ import { AdminPage } from './pages/AdminPage';
 import { ExplorePage } from './pages/ExplorePage';
 import { MessagesPage } from './pages/MessagesPage';
 import { ReelsPage } from './pages/ReelsPage';
+import { StoryLinkPage } from './pages/StoryLinkPage';
 import { RequireAuth } from './components/layout/RequireAuth';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { GuidelinesPage } from './pages/GuidelinesPage';
@@ -29,6 +30,7 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="/explore" element={<ExplorePage />} />
         <Route path="/reels" element={<ReelsPage />} />
+        <Route path="/stories/:storyId" element={<StoryLinkPage />} />
         <Route path="/u/:handle" element={<ProfilePage />} />
         <Route path="/post/:postId" element={<PostPage />} />
         <Route path="/guidelines" element={<GuidelinesPage />} />

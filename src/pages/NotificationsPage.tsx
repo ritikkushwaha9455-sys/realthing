@@ -12,7 +12,7 @@ import { timeAgo } from '../lib/format';
 import { fetchNotifications, markAllRead } from '../services/notifications';
 import { fetchFollowRequests, respondToRequest } from '../services/social';
 import type { AppNotification, FollowRequest, PostType } from '../types/models';
-import { VerifiedBadge } from '../components/ui/VerifiedBadge';
+import { UserName } from '../components/ui/UserName';
 
 const NOUN: Record<PostType, string> = { thought: 'thought', photo: 'photo', reel: 'reel', song: 'song', poll: 'poll' };
 const ICON: Record<AppNotification['kind'], string> = {
@@ -118,11 +118,10 @@ export function NotificationsPage() {
                   <Avatar name={request.follower.displayName} url={request.follower.avatarUrl} className="h-10 w-10" />
                   <span className="min-w-0">
                     <span className="flex items-center gap-1 font-title text-title-md text-on-surface">
-                      <span className="truncate">{request.follower.displayName}</span>
-                      {request.follower.isVerified && <VerifiedBadge />}
+                      <UserName user={request.follower} />
                     </span>
                     <span className="block font-body text-body-sm text-on-surface-variant">
-                      @{request.follower.handle} · wants to follow you · {timeAgo(request.createdAt)}
+                      {request.follower.displayName} · wants to follow you · {timeAgo(request.createdAt)}
                     </span>
                   </span>
                 </Link>
@@ -175,8 +174,10 @@ export function NotificationsPage() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block font-body text-body-md text-on-surface">
-                          <strong className="font-label text-label-lg">{item.actor.displayName}</strong>
-                          {item.actor.isVerified && <> <VerifiedBadge className="h-[15px] w-[15px]" /></>} {describe(item)}
+                          <strong className="inline-flex align-bottom font-label text-label-lg">
+                            <UserName user={item.actor} badgeClassName="h-[15px] w-[15px]" />
+                          </strong>{' '}
+                          {describe(item)}
                         </span>
                         <span className="block font-body text-body-sm text-on-surface-variant">{timeAgo(item.createdAt)}</span>
                       </span>

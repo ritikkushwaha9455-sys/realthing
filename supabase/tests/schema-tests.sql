@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (263 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (296 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -570,3 +570,85 @@ reset role;
 insert into public.profiles (id, handle, display_name, is_verified, verified_category) select id, 'sneaky_signup', 'Sneaky', true, 'creator' from auth.users where id = '11111111-1111-1111-1111-111111111111' on conflict do nothing;
 insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values ('66666666-6666-4666-8666-666666666666', 'new@example.com', '{"full_name":"New Person"}', now());
 select pg_temp.check('new accounts never start verified', not (select is_verified from public.profiles where id = '66666666-6666-4666-8666-666666666666'));
+
+-- ---------------------------------------------------------------------------
+-- Stories
+-- ---------------------------------------------------------------------------
+reset role;
+insert into public.follows (follower_id, following_id, status) values ('11111111-1111-1111-1111-111111111111', '55555555-5555-5555-5555-555555555555', 'accepted') on conflict do nothing;
+set role authenticated;
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+insert into public.stories (author_id, kind, background, elements) values ('55555555-5555-5555-5555-555555555555', 'text', '#222222',
+  '[{"id":"t1","type":"text","text":"Hi","x":0.5,"y":0.4,"scale":1,"rotation":0},{"id":"p1","type":"poll","question":"Tea?","options":["Yes","No"],"x":0.5,"y":0.6,"scale":1,"rotation":0},{"id":"q1","type":"question","question":"Ask me","x":0.5,"y":0.8,"scale":1,"rotation":0}]')
+  returning id as s1 \gset
+select pg_temp.check('story lasts exactly 24 hours (set by the database)', (select expires_at - created_at = interval '24 hours' from public.stories where id = :'s1'));
+select pg_temp.expect_error('cannot post a story as someone else', $$insert into public.stories (author_id, kind) values ('44444444-4444-4444-4444-444444444444', 'text')$$);
+select pg_temp.expect_error('stories cannot be edited after posting', $$update public.stories set background = '#000000'$$);
+select pg_temp.expect_error('photo/video stories need a file', $$insert into public.stories (author_id, kind) values ('55555555-5555-5555-5555-555555555555', 'photo')$$);
+select pg_temp.expect_error('the file must be in your own folder', $$insert into public.stories (author_id, kind, media_path) values ('55555555-5555-5555-5555-555555555555', 'photo', '44444444-4444-4444-4444-444444444444/x.jpg')$$);
+select pg_temp.expect_error('too many elements are refused', $$insert into public.stories (author_id, kind, elements) select '55555555-5555-5555-5555-555555555555', 'text', jsonb_agg(jsonb_build_object('id', g::text, 'type', 'emoji')) from generate_series(1, 41) g$$);
+
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('a follower sees the story', (select count(*) from public.stories where id = :'s1') = 1);
+select pg_temp.check('Home row: followed account with an unseen story', (select has_unseen from public.list_story_rings() where author_id = '55555555-5555-5555-5555-555555555555'));
+select public.record_story_view(:'s1'); select public.record_story_view(:'s1');
+select pg_temp.check('Home row: seen after viewing', not (select has_unseen from public.list_story_rings() where author_id = '55555555-5555-5555-5555-555555555555'));
+select public.react_to_story(:'s1', '🔥'); select public.react_to_story(:'s1', '❤️');
+select pg_temp.expect_error('only the six reaction emojis', $$select public.react_to_story('$$ || :'s1' || $$', 'x')$$);
+select pg_temp.check('poll vote counted', (public.vote_story_poll(:'s1', 'p1', 0) -> 'p1' -> 'counts' ->> 0)::int = 1);
+select pg_temp.check('one vote per person (second vote ignored)', (public.vote_story_poll(:'s1', 'p1', 1) -> 'p1' ->> 'mine')::int = 0);
+select pg_temp.expect_error('voting needs a real poll sticker', $$select public.vote_story_poll('$$ || :'s1' || $$', 'nope', 0)$$);
+select public.answer_story_question(:'s1', 'q1', 'Do you like chai?');
+select pg_temp.expect_error('answers need a real question sticker', $$select public.answer_story_question('$$ || :'s1' || $$', 'p1', 'x')$$);
+select pg_temp.expect_error('only the owner sees viewers and answers', $$select public.story_insights('$$ || :'s1' || $$')$$);
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('Home row only shows people you follow', not exists (select 1 from public.list_story_rings() where author_id = '55555555-5555-5555-5555-555555555555'));
+select pg_temp.check('others cannot read views, reactions or answers', (select count(*) from public.story_views) + (select count(*) from public.story_reactions) + (select count(*) from public.story_question_responses) = 0);
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('owner: one unique viewer with their latest reaction', (select jsonb_array_length(i -> 'viewers') = 1 and i -> 'viewers' -> 0 ->> 'reaction' = '❤️' from (select public.story_insights(:'s1') i) x));
+select pg_temp.check('owner: question answers', (public.story_insights(:'s1') -> 'answers' -> 0 ->> 'body') = 'Do you like chai?');
+select pg_temp.expect_error('you cannot react to your own story', $$select public.react_to_story('$$ || :'s1' || $$', '🔥')$$);
+select pg_temp.check('own story never counts as a view', (select count(*) from (select public.record_story_view(:'s1')) z) = 1 and jsonb_array_length(public.story_insights(:'s1') -> 'viewers') = 1);
+
+-- private account + blocking
+select pg_temp.act('33333333-3333-3333-3333-333333333333');
+insert into public.stories (author_id, kind) values ('33333333-3333-3333-3333-333333333333', 'text') returning id as s2 \gset
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('private account: approved followers see it', (select count(*) from public.stories where id = :'s2') = 1);
+select pg_temp.act('44444444-4444-4444-4444-444444444444');
+select pg_temp.check('private account: hidden from non-followers', (select count(*) from public.stories where id = :'s2') = 0);
+select pg_temp.expect_error('cannot react to a story you cannot see', $$select public.react_to_story('$$ || :'s2' || $$', '🔥')$$);
+reset role;
+insert into public.blocks (blocker_id, blocked_id) values ('55555555-5555-5555-5555-555555555555', '11111111-1111-1111-1111-111111111111');
+set role authenticated;
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('blocked: the story disappears', (select count(*) from public.stories where id = :'s1') = 0);
+reset role;
+delete from public.blocks where blocker_id = '55555555-5555-5555-5555-555555555555';
+set role anon;
+select pg_temp.act('');
+select pg_temp.check('logged-out visitors can see public active stories', (select count(*) from public.stories where id = :'s1') = 1);
+
+-- files follow the story
+reset role;
+set role authenticated;
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+insert into storage.objects (bucket_id, name, owner) values ('stories', '55555555-5555-5555-5555-555555555555/a.jpg', '55555555-5555-5555-5555-555555555555');
+insert into public.stories (author_id, kind, media_path) values ('55555555-5555-5555-5555-555555555555', 'photo', '55555555-5555-5555-5555-555555555555/a.jpg') returning id as s3 \gset
+select pg_temp.expect_error('cannot upload into someone else''s folder', $$insert into storage.objects (bucket_id, name) values ('stories', '44444444-4444-4444-4444-444444444444/b.jpg')$$);
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('viewers can open an active story file', (select count(*) from storage.objects where bucket_id = 'stories') = 1);
+
+-- 24-hour expiry
+reset role;
+update public.stories set expires_at = now() - interval '1 minute' where id in (:'s1', :'s3');
+set role authenticated;
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('expired stories are gone for viewers', (select count(*) from public.stories where id in (:'s1', :'s3')) = 0 and not exists (select 1 from public.list_story_rings() where author_id = '55555555-5555-5555-5555-555555555555'));
+select pg_temp.check('expired story files no longer open', (select count(*) from storage.objects where bucket_id = 'stories') = 0);
+select pg_temp.expect_error('no voting on an expired story', $$select public.vote_story_poll('$$ || :'s1' || $$', 'p1', 1)$$);
+select pg_temp.act('55555555-5555-5555-5555-555555555555');
+select pg_temp.check('expired for the owner too', (select count(*) from public.stories where id = :'s1') = 0);
+insert into public.stories (author_id, kind) values ('55555555-5555-5555-5555-555555555555', 'text') returning id as s4 \gset
+select pg_temp.check('delete your own story', pg_temp.rows_affected($$delete from public.stories where id = '$$ || :'s4' || $$'$$) = 1);
+reset role;

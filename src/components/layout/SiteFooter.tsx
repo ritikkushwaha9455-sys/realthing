@@ -11,9 +11,6 @@ export function SiteFooter() {
       <div className="mx-auto grid w-full max-w-7xl grid-cols-1 items-start gap-lg px-md py-xl md:grid-cols-12 lg:px-xl">
         <div className="flex flex-col gap-sm md:col-span-5">
           <BrandLink small />
-          <p className="max-w-xs text-pretty font-body text-body-sm text-on-surface-variant">
-            Less perfect, more personal. A calm corner of the internet for real moments, camera-roll favorites, and thoughts worth sharing.
-          </p>
         </div>
 
         <nav aria-label="Explore" className="flex flex-col gap-xs md:col-span-3">

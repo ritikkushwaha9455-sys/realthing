@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PostGrid } from '../components/posts/PostGrid';
 import { StartPostBar } from '../components/posts/StartPostBar';
+import { StoriesBar } from '../components/stories/StoriesBar';
 import { SuggestedFollows } from '../components/posts/SuggestedFollows';
 import { Icon } from '../components/ui/Icon';
 import { SafeImage } from '../components/ui/SafeImage';
@@ -85,7 +86,8 @@ export function HomePage() {
 
       {user ? (
         <>
-          <h1 className="sr-only">Home feed</h1>
+          <h1 className="sr-only">Home</h1>
+          <StoriesBar />
           <StartPostBar />
         </>
       ) : (

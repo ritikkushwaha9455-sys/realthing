@@ -9,7 +9,7 @@ import type { ProfileSummary } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
-import { VerifiedBadge } from '../ui/VerifiedBadge';
+import { UserName } from '../ui/UserName';
 
 /** Pick someone to message: opens your existing chat with them, or starts a new one. */
 export function NewMessageModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -103,12 +103,9 @@ export function NewMessageModal({ open, onClose }: { open: boolean; onClose: () 
                     <Avatar name={person.displayName} url={person.avatarUrl} className="h-11 w-11" />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1 font-label text-label-lg text-on-surface">
-                        <span className="truncate">{person.displayName}</span>
+                        <UserName user={person} />
                       </span>
-                      <span className="flex items-center gap-1 font-body text-body-sm text-on-surface-variant">
-                <span className="truncate">@{person.handle}</span>
-                {person.isVerified && <VerifiedBadge />}
-              </span>
+                      <span className="block truncate font-body text-body-sm text-on-surface-variant">{person.displayName}</span>
                     </span>
                     {busyId === person.id && <Icon name="progress_activity" className="animate-spin text-[18px]" />}
                   </button>

@@ -34,7 +34,7 @@ import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 import { EmojiPicker } from './EmojiPicker';
 import { MessageReportDialog } from './MessageReportDialog';
-import { VerifiedBadge } from '../ui/VerifiedBadge';
+import { UserName } from '../ui/UserName';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 const LONG_PRESS_MS = 450;
@@ -580,15 +580,8 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
               <span className="flex items-center gap-1 font-label text-label-lg text-on-surface">
                 <span className="truncate">{other.displayName}</span>
               </span>
-              <span className="flex items-center gap-1 font-body text-body-sm text-on-surface-variant" aria-live="polite">
-                {typing ? (
-                  'Typing…'
-                ) : (
-                  <>
-                    <span className="truncate">@{other.handle}</span>
-                    {other.isVerified && <VerifiedBadge />}
-                  </>
-                )}
+              <span className="block truncate font-body text-body-sm text-on-surface-variant" aria-live="polite">
+                {typing ? 'Typing…' : <UserName user={other} badgeClassName="h-[13px] w-[13px]" />}
               </span>
             </span>
           </Link>
@@ -645,9 +638,8 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
         {status === 'ready' && messages.length === 0 && other && (
           <div className="flex flex-col items-center gap-sm py-xl text-center">
             <Avatar name={other.displayName} url={other.avatarUrl} className="h-16 w-16" textClassName="text-title-lg" />
-            <p className="inline-flex items-center gap-1 font-title text-title-md text-on-surface">
-              {other.displayName}
-              {other.isVerified && <VerifiedBadge />}
+            <p className="font-title text-title-md text-on-surface">
+              <UserName user={other} />
             </p>
             <p className="font-body text-body-md text-on-surface-variant">Say hi 👋 Messages are private between the two of you.</p>
           </div>

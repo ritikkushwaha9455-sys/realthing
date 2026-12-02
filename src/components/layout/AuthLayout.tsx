@@ -94,9 +94,6 @@ function BrandPanel() {
           />
           <figcaption className="mt-2 font-body text-label-sm text-on-surface">main character? just me.</figcaption>
         </figure>
-        <span className="absolute -bottom-1 right-2 -rotate-3 rounded-full border border-primary bg-brand-lime px-4 py-1.5 font-label text-label-md text-on-brand-lime shadow-sm">
-          100% you. 0% filter.
-        </span>
       </div>
 
       <p className="font-body text-body-sm text-accent">Your people are here. Come as you are. ↗</p>

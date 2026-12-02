@@ -21,11 +21,7 @@ interface ProfileHeaderProps {
 export function ProfileHeader({ profile, stats, isOwn, followStatus, onFollowChange, onEdit, onShare }: ProfileHeaderProps) {
   return (
     <section aria-label="Profile overview" className="overflow-hidden rounded-xl border border-outline-variant bg-surface shadow-sm">
-      <div className="relative flex h-36 items-start justify-end bg-brand-pink px-lg py-md md:h-44">
-        <span className="-rotate-2 rounded-full border border-primary bg-brand-lime px-3.5 py-1.5 font-label text-label-md text-on-brand-lime shadow-sm">
-          100% you. 0% filter.
-        </span>
-      </div>
+      <div className="relative h-36 bg-brand-pink md:h-44" />
 
       <div className="px-lg pb-lg">
         <div className="-mt-12 mb-md flex flex-wrap items-end justify-between gap-md">

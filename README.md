@@ -366,3 +366,14 @@ A blue seal with a white check (`#1D9BF0`, 17 px, tooltip "Verified Account") ap
 - **Review:** Admin Dashboard → Verification: approve or reject with a note, grant a tick by @username, remove a tick, and a decision log of every action.
 - **Security:** `profiles.is_verified`, `verified_category` and `verified_at` can only change inside the admin functions — a trigger blocks every other change (including direct API updates and new sign-ups). Requests and the audit log have row-level security (people see their own requests; only admins see the queue and the log). Usernames can change; the tick stays because it's stored on the account, not the name. Nothing is ever verified automatically.
 - Set up on an existing project: run `supabase/upgrade-verification.sql` once in the SQL Editor.
+
+## Stories
+
+Instagram-style stories that disappear after 24 hours.
+
+- **Create:** tap **Your story** (or the + on it) at the top of Home. Pick a photo, a video (MP4/WebM up to 50 MB; up to 60 seconds are shown) or a text story on a colour background.
+- **Editor:** add text (5 fonts, size, alignment, colours, background box), emoji, decorative stickers and interactive stickers — mention, poll, questions, countdown, hashtag and link (https only). Drag to move, use the round handle to resize and rotate, bring forward / send backward, delete, undo / redo (Ctrl/Cmd+Z). Photos and videos can be filled, fitted, zoomed and moved; videos can be trimmed and muted. Preview before sharing.
+- **Viewer:** tap right / left for next / previous, hold to pause, swipe down to close, arrow keys and Space on desktop. Viewers can react, reply (the reply goes to Messages), vote in polls and answer questions. The owner sees **Viewers** (who watched, reactions and answers) and can delete a story. Each story has its own link: `/stories/<id>`.
+- **Privacy:** private accounts' stories are only shown to accepted followers; blocked people never see each other's stories. The 24-hour limit is enforced by the database itself (row-level security and the storage rules), not just the app.
+- **Not included yet:** a music sticker (needs a licensed music library), and video trimming is applied when playing — the full file is still uploaded.
+- **Setup:** run `supabase/upgrade-stories.sql` in the Supabase SQL Editor once. Run it after `upgrade-messages.sql`, `upgrade-usernames-reels.sql` and `upgrade-verification.sql`. Fresh installs get everything from `schema.sql`.

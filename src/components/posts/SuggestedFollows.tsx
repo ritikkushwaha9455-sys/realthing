@@ -9,6 +9,7 @@ import { fetchFollowingIds, follow, unfollow } from '../../services/social';
 import type { FollowStatus, ProfileSummary } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
+import { UserName } from '../ui/UserName';
 
 /** "Your next good follow ↗" chips from the Stitch home feed. */
 export function SuggestedFollows() {
@@ -69,7 +70,7 @@ export function SuggestedFollows() {
           >
             <Link to={`/u/${person.handle}`} className="inline-flex items-center gap-sm rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <Avatar name={person.displayName} url={person.avatarUrl} className="h-7 w-7" />
-              <span className="font-label text-label-lg text-on-surface">{person.displayName.split(' ')[0]}</span>
+              <UserName user={person} className="max-w-[9rem] font-label text-label-lg text-on-surface" badgeClassName="h-[15px] w-[15px]" />
             </Link>
             <button
               type="button"

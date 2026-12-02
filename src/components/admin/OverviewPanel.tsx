@@ -25,7 +25,7 @@ const CONTENT_TYPES: [string, string, string][] = [
 ];
 
 const PAGE_NAMES: Record<string, string> = {
-  home: 'Home feed',
+  home: 'Home',
   login: 'Log in',
   signup: 'Sign up',
   verify: 'Email code',

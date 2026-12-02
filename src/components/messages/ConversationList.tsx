@@ -6,7 +6,7 @@ import { timeAgo } from '../../lib/format';
 import { previewText } from '../../services/messages';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
-import { VerifiedBadge } from '../ui/VerifiedBadge';
+import { UserName } from '../ui/UserName';
 
 export function ConversationList({ activeId, onNewMessage }: { activeId: string | null; onNewMessage: () => void }) {
   const { user } = useAuth();
@@ -76,7 +76,7 @@ export function ConversationList({ activeId, onNewMessage }: { activeId: string 
                     <span className="flex items-baseline justify-between gap-sm">
                       <span className={`flex min-w-0 items-center gap-1 text-on-surface ${unread ? 'font-title text-title-md' : 'font-label text-label-lg'}`}>
                         <span className="truncate">{item.other.displayName}</span>
-                        {item.other.isVerified && <VerifiedBadge className="h-[15px] w-[15px]" />}
+                        <UserName user={item.other} className="shrink font-body text-body-sm font-normal text-on-surface-variant" badgeClassName="h-[14px] w-[14px]" />
                       </span>
                       <span className="shrink-0 font-body text-body-sm text-on-surface-variant">{timeAgo(item.lastAt)}</span>
                     </span>
