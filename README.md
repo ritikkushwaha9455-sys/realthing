@@ -415,13 +415,15 @@ Feed videos load when they get close to the screen and play by themselves when a
 
 ## Install as an app (PWA)
 
-- **Manifest** (`public/manifest.webmanifest`): name, icons (192, 512, maskable), standalone, portrait, theme colours, shortcuts to Reels / Messages / Profile.
-- **Service worker** (`public/sw.js`): stores only this site's public files — the app code in `/assets/` (newest 80 files), icons, the manifest and `public/offline.html`. Pages are always loaded fresh. Supabase data, sign-in tokens, messages, photos, videos and anything sent with an `Authorization` header are never stored.
-- **Offline:** with no connection a branded "You're offline" page shows, and it reloads by itself when the connection comes back.
-- **Updates:** `npm run build` stamps `sw.js` with a build id, so after every deploy open apps show **Update ready → Refresh**. The new version only takes over when the person taps Refresh.
-- **Android / desktop Chrome & Edge:** a small **Install Realfeed** banner above the bottom bar (after a few seconds, not on Reels, Messages, login or the admin pages). **×** hides it for 14 days; it never shows inside the installed app.
-- **iPhone / iPad:** Safari has no install button, so from the second visit a short tip says *Tap Share, then Add to Home Screen* (also in Settings → Get the app). Hidden in in-app browsers (Instagram, Facebook) where it isn't possible.
-- Screens other than Home, Log in and Profile now load the first time they're opened (smaller first download: JS before the first post went from 708 KB to 453 KB).
+- **Manifest** (`public/manifest.webmanifest`): name/short name Realfeed, `start_url` and `scope` `/`, standalone, portrait, white theme/background, icons 192, 512 and maskable 512 (the real logo), shortcuts to Reels / Messages / Profile, and `related_applications` (webapp) so Chrome can tell the site when it's already installed.
+- **Header "Install App" button** (green pill beside Search): shows for everyone not using the installed app, where installing is possible. Phones show "Install" (just the icon below 360px, or below 400px for admins); 768px and up shows "Install App". Hidden inside the installed app, when Chrome reports it installed, and in Firefox on computers (which can't install web apps).
+- **Floating "Install Realfeed" banner** (near-black card above the bottom bar, bottom-right on computers): on phones from the first visit (after ~3 seconds), on computers only when the browser offers its install dialog. Not shown on Reels, Messages, Stories, login or admin pages. **×** hides it for 14 days; the header button stays.
+- **What Install does:** if the browser offered its install dialog (`beforeinstallprompt`: Chrome, Edge, Samsung Internet), that real dialog opens — only after the tap. Otherwise a sheet shows the exact steps for that browser: iPhone/iPad Safari (Share → Add to Home Screen; on iOS 26 ⋯ → Share), Chrome/Edge/Firefox on iPhone (iOS 16.4+), Chrome/Samsung/Firefox/Edge/Opera on Android, Chrome/Edge/Safari on computers, and "open in Safari/Chrome first" for Instagram/Facebook in-app browsers (with Copy link).
+- **Why Install used to be missing:** the manifest, icons and service worker were already valid (Chrome's own installability check reports no errors). But the only Install controls were in Settings and the desktop sidebar, and they appeared only after Chrome fired `beforeinstallprompt`. Chrome fires that only after the person has tapped the page and stayed a while, never when already installed, never on iPhone, never in Firefox/Safari or in-app browsers. The app also hid Chrome's own mini install bar (`preventDefault`) without showing anything in its place on phones.
+- **Service worker** (`public/sw.js`): stores only this site's public files — app code in `/assets/` (newest 80), icons, manifest, `offline.html`. Pages are always loaded fresh. Supabase data, sign-in tokens, messages, photos, videos and anything sent with an `Authorization` header are never stored.
+- **Offline:** a branded "You're offline" page that reloads by itself when the connection is back.
+- **Updates:** `npm run build` stamps `sw.js` with a build id, so after each deploy open apps show **Update ready → Refresh**.
+- **Speed:** screens other than Home, Log in and Profile load the first time they're opened, and the bottom-bar screens are fetched quietly a few seconds after the first screen (skipped with Data Saver).
 
 ## Google AdSense
 

@@ -1,9 +1,12 @@
 import { useEffect, useReducer } from 'react';
 
-// Installable app support:
-//  - Android / desktop Chrome & Edge: the browser's install event, shown as our own "Install" button/banner;
-//  - iPhone / iPad: Safari has no install event, so we show "Share → Add to Home Screen" steps;
-//  - the service worker (public/sw.js) and "a new version is ready" detection.
+// Installing Realfeed as an app.
+//  - Chrome / Edge / Samsung Internet (Android, computers): the browser hands us an install event
+//    (`beforeinstallprompt`). We keep it and open the browser's real install dialog only when the
+//    person taps Install. Browsers decide when this event is available (Chrome: after the person has
+//    tapped the page and spent a little time on it; never when already installed).
+//  - iPhone / iPad and browsers without that event: we show the exact menu steps for that browser.
+//  - The service worker (public/sw.js) and "a new version is ready" detection.
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
@@ -11,14 +14,14 @@ interface BeforeInstallPromptEvent extends Event {
 
 const SNOOZE_DAYS = 14;
 const KEYS = {
-  installSnooze: 'realfeed.install.snooze',
-  iosSnooze: 'realfeed.ios-install.snooze',
+  bannerSnooze: 'realfeed.install.snooze',
+  bannerHiddenThisVisit: 'realfeed.install.hidden',
   installed: 'realfeed.installed',
-  visits: 'realfeed.visits',
-  visitCounted: 'realfeed.visit-counted',
 } as const;
 
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
+let relatedInstalled = false;
+let guideOpen = false;
 let waitingWorker: ServiceWorker | null = null;
 let updateRequested = false;
 const listeners = new Set<() => void>();
@@ -32,31 +35,66 @@ function read(storage: 'local' | 'session', key: string) {
     return null;
   }
 }
-function write(storage: 'local' | 'session', key: string, value: string) {
+function write(storage: 'local' | 'session', key: string, value: string | null) {
   try {
-    (storage === 'local' ? localStorage : sessionStorage).setItem(key, value);
+    const store = storage === 'local' ? localStorage : sessionStorage;
+    if (value === null) store.removeItem(key);
+    else store.setItem(key, value);
   } catch {
     /* ignore */
   }
 }
 
+// ---------------------------------------------------------------- which device / browser
+
+export type Platform = 'ios' | 'android' | 'desktop';
+export type BrowserKind = 'safari' | 'chrome' | 'edge' | 'firefox' | 'samsung' | 'opera' | 'inapp' | 'other';
+export interface BrowserInfo {
+  platform: Platform;
+  browser: BrowserKind;
+  /** iOS / Safari version as major*100 + minor (e.g. 1604 = 16.4); 0 when unknown. */
+  version: number;
+}
+
+export function detectBrowser(ua = navigator.userAgent, touchPoints = navigator.maxTouchPoints || 0): BrowserInfo {
+  const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1); // iPadOS says "Macintosh"
+  const platform: Platform = ios ? 'ios' : /Android/i.test(ua) ? 'android' : 'desktop';
+  // Apps that open links inside themselves can't add to the Home Screen (Instagram, Facebook, Snapchat, …).
+  const inApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|LinkedInApp|MicroMessenger|GSA\/|\bwv\)/i.test(ua);
+  let browser: BrowserKind = 'other';
+  if (inApp) browser = 'inapp';
+  else if (/SamsungBrowser/i.test(ua)) browser = 'samsung';
+  else if (/EdgA|EdgiOS|Edg\//i.test(ua)) browser = 'edge';
+  else if (/OPR\/|OPiOS|OPT\//i.test(ua)) browser = 'opera';
+  else if (/FxiOS|Firefox\//i.test(ua)) browser = 'firefox';
+  else if (/CriOS|Chrome\//i.test(ua)) browser = 'chrome';
+  else if (/Safari\//i.test(ua)) browser = 'safari';
+  const toNumber = (match: RegExpMatchArray | null) => (match ? Number(match[1]) * 100 + Number(match[2] || 0) : 0);
+  // iOS 26 Safari keeps "OS 18_x" in its user agent but reports Version/26.x, so take the larger one.
+  const version = Math.max(toNumber(ua.match(/OS (\d+)[._](\d+)/)), toNumber(ua.match(/Version\/(\d+)\.(\d+)/)));
+  return { platform, browser, version };
+}
+
+/** We can explain how to install in this browser (or it hands us an install event). */
+export function canGuide(info: BrowserInfo) {
+  if (info.platform !== 'desktop') return true; // phones: every browser has a way (in-app browsers: "open in Safari/Chrome")
+  if (info.browser === 'chrome' || info.browser === 'edge') return true;
+  if (info.browser === 'safari') return info.version >= 1700; // Safari 17+: File → Add to Dock
+  return false; // Firefox and others on computers can't install websites as apps
+}
+
+// ---------------------------------------------------------------- installed?
+
 export const isStandalone = () =>
-  window.matchMedia('(display-mode: standalone)').matches ||
-  window.matchMedia('(display-mode: minimal-ui)').matches ||
+  ['standalone', 'minimal-ui', 'fullscreen', 'window-controls-overlay'].some((mode) => window.matchMedia(`(display-mode: ${mode})`).matches) ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 /** iPhone, iPod or iPad (iPadOS says "Macintosh" but has a touch screen). */
-export const isIOSDevice = () =>
-  /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+export const isIOSDevice = () => detectBrowser().platform === 'ios';
 
-/** In-app browsers (Instagram, Facebook, …) can't add to the Home Screen. */
-const isInAppBrowser = () => /FBAN|FBAV|Instagram|Line\/|Snapchat|GSA\//i.test(navigator.userAgent);
+const isInstalled = () => isStandalone() || relatedInstalled || read('local', KEYS.installed) === '1';
 
-const snoozed = (key: string) => Number(read('local', key) ?? 0) > Date.now();
-const snooze = (key: string) => {
-  write('local', key, String(Date.now() + SNOOZE_DAYS * 24 * 60 * 60 * 1000));
-  notify();
-};
+// ---------------------------------------------------------------- service worker updates
 
 function setWaiting(worker: ServiceWorker) {
   waitingWorker = worker;
@@ -88,21 +126,28 @@ function watchForUpdates(registration: ServiceWorkerRegistration) {
 
 export function initPwa() {
   window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault(); // we show our own "Install" banner/button instead of the browser's mini bar
+    // Keep the event; the browser's dialog opens only when the person taps one of our Install buttons.
+    event.preventDefault();
     deferredPrompt = event as BeforeInstallPromptEvent;
+    write('local', KEYS.installed, null); // the browser only offers this when the app isn't installed
     notify();
   });
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
     write('local', KEYS.installed, '1');
+    guideOpen = false;
     notify();
   });
 
-  // Count visits (once per browser session) so the iPhone tip only shows to people who come back.
-  if (!read('session', KEYS.visitCounted)) {
-    write('session', KEYS.visitCounted, '1');
-    write('local', KEYS.visits, String(Number(read('local', KEYS.visits) ?? 0) + 1));
-  }
+  // Chrome on Android (and some computers) can tell us the app is already installed.
+  const nav = navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> };
+  nav
+    .getInstalledRelatedApps?.()
+    .then((apps) => {
+      relatedInstalled = apps.length > 0;
+      if (relatedInstalled) notify();
+    })
+    .catch(() => undefined);
 
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -139,6 +184,53 @@ export function dismissUpdate() {
   notify();
 }
 
+// ---------------------------------------------------------------- install actions
+
+const snoozeBanner = () => write('local', KEYS.bannerSnooze, String(Date.now() + SNOOZE_DAYS * 24 * 60 * 60 * 1000));
+const bannerSnoozed = () => Number(read('local', KEYS.bannerSnooze) ?? 0) > Date.now();
+
+export function openInstallGuide() {
+  guideOpen = true;
+  notify();
+}
+export function closeInstallGuide() {
+  guideOpen = false;
+  notify();
+}
+
+/**
+ * The Install buttons: opens the browser's own install dialog when it offered one,
+ * otherwise the step-by-step guide for this browser.
+ */
+export async function startInstall(): Promise<'accepted' | 'dismissed' | 'guide'> {
+  write('session', KEYS.bannerHiddenThisVisit, '1'); // the floating banner has done its job for this visit
+  if (!deferredPrompt) {
+    openInstallGuide();
+    return 'guide';
+  }
+  const promptEvent = deferredPrompt;
+  deferredPrompt = null; // each install event can be used only once
+  notify();
+  try {
+    await promptEvent.prompt();
+    const { outcome } = await promptEvent.userChoice;
+    if (outcome === 'accepted') write('local', KEYS.installed, '1');
+    else snoozeBanner();
+    notify();
+    return outcome;
+  } catch {
+    openInstallGuide();
+    return 'guide';
+  }
+}
+
+/** "×" / "Not now" on the floating banner: hidden for 14 days (the header button stays). */
+export function dismissInstallBanner() {
+  snoozeBanner();
+  write('session', KEYS.bannerHiddenThisVisit, '1');
+  notify();
+}
+
 export function useInstallApp() {
   const [, rerender] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
@@ -148,38 +240,32 @@ export function useInstallApp() {
     };
   }, []);
 
-  const standalone = isStandalone();
-  const ios = isIOSDevice();
+  const info = detectBrowser();
+  const installed = isInstalled();
+  const native = Boolean(deferredPrompt) && !installed;
+  const guidable = canGuide(info);
   return {
-    /** The browser can show its install dialog right now. */
-    canInstall: Boolean(deferredPrompt) && !standalone,
-    /** Already opened as an installed app. */
-    installed: standalone,
-    isIOS: ios,
-    /** Show the Android/desktop install banner (not dismissed in the last 14 days). */
-    showInstallBanner: Boolean(deferredPrompt) && !standalone && !snoozed(KEYS.installSnooze),
-    /** Show the iPhone "Add to Home Screen" tip: Safari-type browser, 2nd+ visit, not dismissed recently. */
-    showIOSGuide:
-      ios &&
-      !standalone &&
-      !isInAppBrowser() &&
-      read('local', KEYS.installed) !== '1' &&
-      Number(read('local', KEYS.visits) ?? 0) >= 2 &&
-      !snoozed(KEYS.iosSnooze),
+    info,
+    /** The browser's own install dialog is ready. */
+    canInstall: native,
+    /** Running as the installed app, or the browser told us it's installed. */
+    installed,
+    /** Opened as the installed app right now. */
+    standalone: isStandalone(),
+    isIOS: info.platform === 'ios',
+    /** Header "Install App" button: anyone not using the installed app, where installing is possible. */
+    showInstallButton: !installed && (native || guidable),
+    /** Floating banner: phones (native dialog or steps) and computers with the native dialog; not after "×" (14 days). */
+    showInstallBanner:
+      !installed && !bannerSnoozed() && read('session', KEYS.bannerHiddenThisVisit) !== '1' && (native || info.platform !== 'desktop'),
+    guideOpen,
     /** A new version of Realfeed is ready. */
     updateReady: Boolean(waitingWorker),
+    /** Native dialog when available; returns true when the person accepted. (Used by the sidebar.) */
     async install() {
-      if (!deferredPrompt) return false;
-      const promptEvent = deferredPrompt;
-      deferredPrompt = null; // the browser allows each prompt to be shown only once
-      notify();
-      await promptEvent.prompt();
-      const { outcome } = await promptEvent.userChoice;
-      if (outcome === 'accepted') write('local', KEYS.installed, '1');
-      else snooze(KEYS.installSnooze);
-      return outcome === 'accepted';
+      return (await startInstall()) === 'accepted';
     },
-    dismissInstall: () => snooze(KEYS.installSnooze),
-    dismissIOSGuide: () => snooze(KEYS.iosSnooze),
+    startInstall,
+    dismissInstall: dismissInstallBanner,
   };
 }

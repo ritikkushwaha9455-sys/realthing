@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { RequireAuth } from './components/layout/RequireAuth';
@@ -23,7 +23,39 @@ const SignupPage = lazyPage(() => import('./pages/SignupPage'), 'SignupPage');
 const StoryLinkPage = lazyPage(() => import('./pages/StoryLinkPage'), 'StoryLinkPage');
 const VerifyPage = lazyPage(() => import('./pages/VerifyPage'), 'VerifyPage');
 
+/**
+ * After the first screen is up, quietly fetch the screens behind the bottom bar and header,
+ * so tapping them is instant. Skipped when the phone's Data Saver is on.
+ */
+function usePrefetchScreens() {
+  useEffect(() => {
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (connection?.saveData) return;
+    let timer = 0;
+    const run = () => {
+      for (const load of [
+        () => import('./pages/MessagesPage'),
+        () => import('./pages/ReelsPage'),
+        () => import('./pages/ExplorePage'),
+        () => import('./pages/NotificationsPage'),
+        () => import('./pages/PostPage'),
+      ])
+        load().catch(() => undefined);
+    };
+    const schedule = () => {
+      timer = window.setTimeout(() => ('requestIdleCallback' in window ? window.requestIdleCallback(run, { timeout: 3000 }) : run()), 2000);
+    };
+    if (document.readyState === 'complete') schedule();
+    else window.addEventListener('load', schedule, { once: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('load', schedule);
+    };
+  }, []);
+}
+
 export function App() {
+  usePrefetchScreens();
   return (
     <Suspense fallback={<PageLoading fullScreen />}>
       <Routes>

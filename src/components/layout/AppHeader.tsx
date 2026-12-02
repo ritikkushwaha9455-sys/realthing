@@ -6,6 +6,8 @@ import { useNotifications } from '../../context/NotificationsContext';
 import { Avatar } from '../ui/Avatar';
 import { BrandLink } from '../ui/BrandLink';
 import { Icon } from '../ui/Icon';
+import { InstallAppButton } from '../pwa/InstallAppButton';
+import { useInstallApp } from '../../lib/pwa';
 
 interface AppHeaderProps {
   menuOpen: boolean;
@@ -18,6 +20,7 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
   const { unread: unreadMessages } = useMessages();
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const { showInstallButton } = useInstallApp();
   const [params, setParams] = useSearchParams();
   const [localQuery, setLocalQuery] = useState('');
 
@@ -52,9 +55,9 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-outline-variant bg-surface">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-md px-md lg:px-xl">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-md min-[360px]:gap-md lg:px-xl">
         <div className="flex items-center gap-lg">
-          <div className="flex items-center gap-sm">
+          <div className="flex items-center gap-1 min-[360px]:gap-sm">
             <button
               type="button"
               onClick={onToggleMenu}
@@ -65,7 +68,7 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
             >
               <Icon name={menuOpen ? 'close' : 'menu'} className="text-[22px]" />
             </button>
-            <BrandLink />
+            <BrandLink compactText={showInstallButton} />
           </div>
           <nav aria-label="Top navigation" className="hidden items-center gap-md xl:flex">
             <NavLink to="/explore" className="font-body text-body-md text-on-surface-variant transition-colors duration-state-change hover:text-on-surface aria-[current=page]:font-label aria-[current=page]:text-on-surface">
@@ -100,9 +103,10 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
           </div>
         </form>
 
-        <div className="flex shrink-0 items-center gap-1 sm:gap-sm">
+        <div className="flex shrink-0 items-center gap-0.5 min-[340px]:gap-1 sm:gap-sm">
           {user ? (
             <>
+              <InstallAppButton compact={isAdmin} />
               <Link to="/explore" className="chip-btn h-10 w-10 justify-center p-0 lg:hidden" aria-label="Search">
                 <Icon name="search" className="text-[18px]" />
               </Link>
@@ -134,9 +138,12 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
               </Link>
             </>
           ) : (
-            <Link to="/login" className="btn-ghost">
-              Log in
-            </Link>
+            <>
+              <InstallAppButton />
+              <Link to="/login" className="btn-ghost">
+                Log in
+              </Link>
+            </>
           )}
         </div>
       </div>

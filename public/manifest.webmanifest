@@ -1,14 +1,20 @@
 {
   "name": "Realfeed",
   "short_name": "Realfeed",
-  "description": "Less perfect. More personal. Real moments, thoughts, reels, stories and messages.",
+  "description": "Realfeed social networking platform: real moments, reels, stories and messages.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "portrait",
   "background_color": "#FFFFFF",
   "theme_color": "#FFFFFF",
+  "lang": "en",
+  "dir": "ltr",
   "categories": [
     "social",
     "lifestyle"
@@ -33,13 +39,6 @@
       "purpose": "maskable"
     }
   ],
-  "display_override": [
-    "standalone",
-    "minimal-ui"
-  ],
-  "lang": "en",
-  "dir": "ltr",
-  "prefer_related_applications": false,
   "shortcuts": [
     {
       "name": "Reels",
@@ -73,6 +72,13 @@
           "type": "image/png"
         }
       ]
+    }
+  ],
+  "prefer_related_applications": false,
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://realfeed.sbs/manifest.webmanifest"
     }
   ]
 }
