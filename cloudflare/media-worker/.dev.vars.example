@@ -1,0 +1,4 @@
+# Only for `npm run dev` on your own computer. Copy to .dev.vars (it is git-ignored). Never commit real values.
+SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+SUPABASE_ANON_KEY=your-public-anon-key
+MEDIA_SIGNING_KEY=any-long-random-text-for-local-testing

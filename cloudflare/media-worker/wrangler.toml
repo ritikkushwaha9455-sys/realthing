@@ -1,0 +1,16 @@
+# Realfeed media Worker (Cloudflare). Deploy from this folder:  npm run deploy
+# No secrets in this file. They are set once with:  npm run setup   (see README → Cloudflare R2)
+name = "realfeed-media"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+# The R2 bucket you created in the Cloudflare dashboard. The Worker reaches it directly,
+# so no R2 access keys are needed anywhere.
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "realfeed-media"
+
+[vars]
+# Websites allowed to upload / ask for links (the files themselves can be shown anywhere).
+ALLOWED_ORIGINS = "https://realfeed.sbs,https://www.realfeed.sbs,http://localhost:5173"

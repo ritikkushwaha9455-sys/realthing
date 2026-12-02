@@ -35,6 +35,9 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # Cloudflare R2 media (optional; empty = Supabase Storage as before)
+          VITE_MEDIA_WORKER_URL: ${{ secrets.VITE_MEDIA_WORKER_URL }}
+          VITE_MEDIA_UPLOADS: ${{ secrets.VITE_MEDIA_UPLOADS }}
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

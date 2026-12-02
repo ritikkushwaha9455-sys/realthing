@@ -76,6 +76,19 @@ async function main() {
     need(run('gh', ['secret', 'set', name, '--repo', REPO], { input: value }), `Couldn’t save the ${name} secret.`);
     ok(`Secret ${name} saved`);
   }
+  // Cloudflare R2 media settings (optional). Taken from .env every deploy, so .env is the one place to change them.
+  for (const name of ['VITE_MEDIA_WORKER_URL', 'VITE_MEDIA_UPLOADS']) {
+    const value = (env[name] ?? '').trim();
+    if (value) {
+      need(run('gh', ['secret', 'set', name, '--repo', REPO], { input: value }), `Couldn’t save the ${name} secret.`);
+      ok(`${name} = ${value}`);
+    } else if (run('gh', ['secret', 'delete', name, '--repo', REPO]).ok) {
+      info(`${name} removed (not in .env)`);
+    }
+  }
+  if ((env.VITE_MEDIA_UPLOADS ?? '').trim().toLowerCase() === 'r2' && !(env.VITE_MEDIA_WORKER_URL ?? '').trim()) {
+    warn('VITE_MEDIA_UPLOADS=r2 needs VITE_MEDIA_WORKER_URL too — uploads stay on Supabase until both are set.');
+  }
 
   // 4. Pages --------------------------------------------------------------------
   step(4, TOTAL, 'Turn on GitHub Pages with your domain');

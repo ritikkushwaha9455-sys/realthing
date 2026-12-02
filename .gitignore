@@ -22,3 +22,6 @@ Thumbs.db
 token.txt
 
 token.txt
+
+.wrangler
+cloudflare/media-worker/.dev.vars

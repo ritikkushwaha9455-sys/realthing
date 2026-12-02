@@ -3,11 +3,13 @@ import { Link } from 'react-router-dom';
 import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../lib/errors';
 import { formatCount, timeAgo } from '../../lib/format';
+import { MEDIA_WORKER_URL } from '../../lib/r2';
 import { cleanUpExpiredStories, exactTime, fetchUsage, formatBytes, formatDay, supabaseProjectRef } from '../../services/admin';
 import { Icon } from '../ui/Icon';
 import { UserName } from '../ui/UserName';
 import { BarList, DayBars, PanelError, SectionTitle, StatTile, TwoLines, UsageMeter } from './charts';
 import { loadLimits } from './limits';
+import { R2Section } from './R2Section';
 import { useAdminQuery } from './useAdminQuery';
 
 const BUCKETS: Record<string, string> = {
@@ -75,7 +77,7 @@ export function UsagePanel({ refreshKey }: { refreshKey: number }) {
       <SectionTitle note={u ? `Measured ${timeAgo(u.measuredAt)} (${exactTime(u.measuredAt)}). Limits: Supabase Free plan unless you changed them in Settings.` : undefined}>Plan limits</SectionTitle>
       <div className="grid grid-cols-1 gap-md md:grid-cols-2">
         <UsageMeter loading={loading} icon="database" label="Database size" used={u?.database.bytes ?? null} limit={limits.databaseMb * 1024 ** 2} format={formatBytes} />
-        <UsageMeter loading={loading} icon="hard_drive" label="File storage" used={u?.storage?.totalBytes ?? null} limit={limits.storageGb * 1024 ** 3} format={formatBytes} note={u?.storage ? `${formatCount(u.storage.totalFiles)} files` : u ? 'Storage sizes could not be read.' : undefined} />
+        <UsageMeter loading={loading} icon="hard_drive" label={MEDIA_WORKER_URL ? 'File storage (Supabase)' : 'File storage'} used={u?.storage?.totalBytes ?? null} limit={limits.storageGb * 1024 ** 3} format={formatBytes} note={u?.storage ? `${formatCount(u.storage.totalFiles)} files` : u ? 'Storage sizes could not be read.' : undefined} />
         <UsageMeter
           loading={loading}
           icon="group"
@@ -99,6 +101,8 @@ export function UsagePanel({ refreshKey }: { refreshKey: number }) {
           }
         />
       </div>
+
+      <R2Section refreshKey={refreshKey} />
 
       <SectionTitle>Database</SectionTitle>
       <div className="grid grid-cols-2 gap-sm md:grid-cols-3 md:gap-md">

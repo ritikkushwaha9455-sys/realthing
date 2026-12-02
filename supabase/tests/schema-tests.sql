@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (356 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (394 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -768,3 +768,88 @@ select pg_temp.act('11111111-1111-1111-1111-111111111111');
 select pg_temp.check('blocked people are left out of lists', (select count(*) from public.list_follows('11111111-1111-1111-1111-111111111111', 'followers')) = :a_followers - 1 and not exists (select 1 from public.list_follows('11111111-1111-1111-1111-111111111111', 'followers') where id = '55555555-5555-5555-5555-555555555555'));
 reset role;
 delete from public.blocks where blocker_id = '11111111-1111-1111-1111-111111111111' and blocked_id = '55555555-5555-5555-5555-555555555555';
+
+-- ---------------------------------------------------------------------------
+-- Cloudflare R2 media: media_access / register / unregister / admin usage
+-- ---------------------------------------------------------------------------
+reset role;
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
+ ('aaaaaaaa-0000-4000-8000-00000000000f','fin@example.com','{"full_name":"Fin","handle":"fin_r2"}', now()),
+ ('aaaaaaaa-0000-4000-8000-00000000000a','gia@example.com','{"full_name":"Gia","handle":"gia_r2"}', now()),
+ ('aaaaaaaa-0000-4000-8000-00000000000b','hal@example.com','{"full_name":"Hal","handle":"hal_r2"}', now()),
+ ('aaaaaaaa-0000-4000-8000-00000000000c','ivy@example.com','{"full_name":"Ivy","handle":"ivy_r2"}', now());
+update public.profiles set is_private = true where id = 'aaaaaaaa-0000-4000-8000-00000000000a';
+insert into public.follows (follower_id, following_id, status) values ('aaaaaaaa-0000-4000-8000-00000000000c', 'aaaaaaaa-0000-4000-8000-00000000000a', 'accepted') on conflict do nothing;
+update public.follows set status = 'accepted' where follower_id = 'aaaaaaaa-0000-4000-8000-00000000000c' and following_id = 'aaaaaaaa-0000-4000-8000-00000000000a';
+\set F 'aaaaaaaa-0000-4000-8000-00000000000f'
+\set G 'aaaaaaaa-0000-4000-8000-00000000000a'
+\set H 'aaaaaaaa-0000-4000-8000-00000000000b'
+\set I 'aaaaaaaa-0000-4000-8000-00000000000c'
+
+set role anon;
+select pg_temp.act('');
+select pg_temp.check('r2: visitors may read a public author''s post file', public.media_access('read', 'post-media', array[:'F' || '/r2-a.jpg']) = array[:'F' || '/r2-a.jpg']);
+select pg_temp.check('r2: visitors may not read a private author''s file', public.media_access('read', 'post-media', array[:'G' || '/r2-b.jpg']) = '{}');
+select pg_temp.check('r2: visitors may not upload', public.media_access('upload', 'post-media', array[:'F' || '/r2-x.jpg']) = '{}');
+select pg_temp.check('r2: avatars are public', public.media_access('read', 'avatars', array[:'G' || '/r2-av.jpg']) = array[:'G' || '/r2-av.jpg']);
+select pg_temp.check('r2: visitors may not read story files', public.media_access('read', 'stories', array[:'F' || '/r2-s.jpg']) = '{}');
+select pg_temp.expect_error('r2: visitors cannot register files', $$select public.media_register('post-media', 'aaaaaaaa-0000-4000-8000-00000000000f/r2-x.jpg', 10, 'image/jpeg')$$);
+
+set role authenticated;
+select pg_temp.act(:'I');
+select pg_temp.check('r2: approved follower reads a private author''s file', public.media_access('read', 'post-media', array[:'G' || '/r2-b.jpg']) = array[:'G' || '/r2-b.jpg']);
+select pg_temp.act(:'H');
+select pg_temp.check('r2: stranger cannot read a private author''s file', public.media_access('read', 'post-media', array[:'G' || '/r2-b.jpg']) = '{}');
+select pg_temp.check('r2: cannot upload into someone else''s folder', public.media_access('upload', 'post-media', array[:'F' || '/r2-x.jpg']) = '{}');
+select pg_temp.check('r2: cannot delete someone else''s file', public.media_access('delete', 'post-media', array[:'F' || '/r2-a.jpg']) = '{}');
+select pg_temp.check('r2: cannot change someone else''s avatar', public.media_access('upload', 'avatars', array[:'F' || '/r2-av.jpg']) = '{}');
+select pg_temp.check('r2: odd paths refused', public.media_access('upload', 'post-media', array['../' || :'H' || '/a.jpg', '/' || :'H' || '/a.jpg', :'H' || '//a.jpg', :'H' || '/a b.jpg']) = '{}');
+select pg_temp.check('r2: unknown bucket refused', public.media_access('read', 'secrets', array[:'H' || '/a.jpg']) = '{}');
+select pg_temp.act(:'F');
+select pg_temp.check('r2: upload into your own folder', public.media_access('upload', 'post-media', array[:'F' || '/r2-a.jpg']) = array[:'F' || '/r2-a.jpg']);
+select pg_temp.check('r2: several paths, only the allowed ones come back', public.media_access('upload', 'post-media', array[:'F' || '/r2-a.jpg', :'G' || '/r2-z.jpg']) = array[:'F' || '/r2-a.jpg']);
+select pg_temp.check('r2: register your upload', public.media_register('post-media', :'F' || '/r2-a.jpg', 1234, 'image/jpeg'));
+select pg_temp.check('r2: registering twice is harmless', public.media_register('post-media', :'F' || '/r2-a.jpg', 1234, 'image/jpeg'));
+select pg_temp.expect_error('r2: cannot register into someone else''s folder', $$select public.media_register('post-media', 'aaaaaaaa-0000-4000-8000-00000000000a/r2-q.jpg', 10, 'image/jpeg')$$);
+select pg_temp.expect_error('r2: the file list is not readable directly', $$select count(*) from public.media_objects$$);
+
+-- stories
+insert into public.stories (author_id, kind, media_path) values (:'F', 'photo', :'F' || '/r2-s1.jpg') returning id as r2story \gset
+select pg_temp.check('r2: story file upload into own folder', public.media_access('upload', 'stories', array[:'F' || '/r2-s1.jpg']) = array[:'F' || '/r2-s1.jpg'] and public.media_register('stories', :'F' || '/r2-s1.jpg', 500, 'image/jpeg'));
+select pg_temp.act(:'H');
+select pg_temp.check('r2: logged-in viewer sees a public author''s story file', public.media_access('read', 'stories', array[:'F' || '/r2-s1.jpg']) = array[:'F' || '/r2-s1.jpg']);
+select pg_temp.check('r2: random story path not readable', public.media_access('read', 'stories', array[:'F' || '/r2-nope.jpg']) = '{}');
+
+-- chat
+select pg_temp.act(:'F');
+select public.start_conversation(:'H') as r2conv \gset
+select pg_temp.check('r2: chat member uploads into their own chat folder', public.media_access('upload', 'chat-media', array[:'r2conv' || '/' || :'F' || '/r2-c1.jpg']) = array[:'r2conv' || '/' || :'F' || '/r2-c1.jpg']);
+select pg_temp.check('r2: cannot upload as another sender', public.media_access('upload', 'chat-media', array[:'r2conv' || '/' || :'H' || '/r2-c2.jpg']) = '{}');
+select pg_temp.check('r2: sender reads their own chat photo before sending', public.media_access('read', 'chat-media', array[:'r2conv' || '/' || :'F' || '/r2-c1.jpg']) = array[:'r2conv' || '/' || :'F' || '/r2-c1.jpg']);
+select id from public.send_message(:'r2conv', gen_random_uuid(), 'photo', :'r2conv' || '/' || :'F' || '/r2-c1.jpg', null) \gset r2msg_
+select pg_temp.act(:'H');
+select pg_temp.check('r2: the other person sees the sent chat photo', public.media_access('read', 'chat-media', array[:'r2conv' || '/' || :'F' || '/r2-c1.jpg']) = array[:'r2conv' || '/' || :'F' || '/r2-c1.jpg']);
+select pg_temp.check('r2: only the sender may delete a chat photo', public.media_access('delete', 'chat-media', array[:'r2conv' || '/' || :'F' || '/r2-c1.jpg']) = '{}');
+select pg_temp.act(:'I');
+select pg_temp.check('r2: outsiders cannot see chat photos', public.media_access('read', 'chat-media', array[:'r2conv' || '/' || :'F' || '/r2-c1.jpg']) = '{}');
+select pg_temp.check('r2: outsiders cannot upload into the chat', public.media_access('upload', 'chat-media', array[:'r2conv' || '/' || :'I' || '/r2-c3.jpg']) = '{}');
+
+-- unregister and admin
+select pg_temp.act(:'H');
+select pg_temp.check('r2: cannot unregister someone else''s file', public.media_unregister('post-media', array[:'F' || '/r2-a.jpg']) = 0);
+select pg_temp.expect_error('r2: usage is admins only', $$select public.admin_r2_usage()$$);
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('r2: admin usage totals', (public.admin_r2_usage() ->> 'total_bytes')::bigint = 1734 and (public.admin_r2_usage() ->> 'total_files')::int = 2 and (public.admin_r2_usage() ->> 'uploads_this_month')::int = 2);
+select pg_temp.check('r2: admin usage per bucket', jsonb_array_length(public.admin_r2_usage() -> 'buckets') = 2);
+select pg_temp.check('r2: active story file not offered for clean-up', not exists (select 1 from public.admin_r2_story_cleanup_list(100) where path = :'F' || '/r2-s1.jpg'));
+reset role;
+update public.stories set expires_at = now() - interval '1 minute' where id = :'r2story';
+update public.media_objects set created_at = now() - interval '1 day' where path = :'F' || '/r2-s1.jpg';
+set role authenticated;
+select pg_temp.act('11111111-1111-1111-1111-111111111111');
+select pg_temp.check('r2: expired story file offered for clean-up', exists (select 1 from public.admin_r2_story_cleanup_list(100) where path = :'F' || '/r2-s1.jpg'));
+select pg_temp.check('r2: admin may delete story files', public.media_unregister('stories', array[:'F' || '/r2-s1.jpg']) = 1);
+select pg_temp.act(:'F');
+select pg_temp.check('r2: owner unregisters their file', public.media_unregister('post-media', array[:'F' || '/r2-a.jpg']) = 1);
+reset role;
+select pg_temp.check('r2: list empty after removal', (select count(*) from public.media_objects) = 0);

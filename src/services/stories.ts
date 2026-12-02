@@ -1,7 +1,9 @@
+import { R2_UPLOADS, r2Upload } from '../lib/r2';
+import { removePaths, signPaths } from '../lib/storage';
 import { supabase } from '../lib/supabase';
 import { uuid } from '../lib/uuid';
 
-const BUCKET = 'stories';
+const BUCKET = 'stories' as const;
 export const STORY_PHOTO_MS = 5000;
 export const STORY_MAX_VIDEO_SECONDS = 60;
 export const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👏'] as const;
@@ -114,12 +116,7 @@ export async function fetchStory(storyId: string, viewerId: string | null): Prom
 }
 
 async function hydrate(rows: StoryRow[], viewerId: string | null): Promise<Story[]> {
-  const paths = rows.map((row) => row.media_path).filter((p): p is string => Boolean(p));
-  const urls = new Map<string, string>();
-  if (paths.length) {
-    const { data } = await supabase.storage.from(BUCKET).createSignedUrls(paths, 60 * 60);
-    for (const item of data ?? []) if (item.path && item.signedUrl) urls.set(item.path, item.signedUrl);
-  }
+  const urls = await signPaths(BUCKET, rows.map((row) => row.media_path), 60 * 60);
   let seen = new Set<string>();
   if (viewerId && rows.length) {
     const { data } = await supabase.from('story_views').select('story_id').eq('viewer_id', viewerId).in('story_id', rows.map((row) => row.id));
@@ -186,13 +183,15 @@ export async function publishStory(input: NewStory, onStep?: (step: 'uploading' 
   if (input.kind !== 'text') {
     if (!input.file) throw new Error('Add a photo or video first.');
     onStep?.('uploading');
-    const ext = input.kind === 'photo' ? 'jpg' : input.fileType === 'video/webm' ? 'webm' : 'mp4';
-    mediaPath = `${input.userId}/${uuid()}.${ext}`;
-    const { error } = await supabase.storage.from(BUCKET).upload(mediaPath, input.file, {
-      contentType: input.kind === 'photo' ? 'image/jpeg' : input.fileType || 'video/mp4',
-      upsert: false,
-    });
-    if (error) throw error;
+    const contentType = input.kind === 'photo' ? 'image/jpeg' : input.fileType || 'video/mp4';
+    if (R2_UPLOADS) {
+      mediaPath = await r2Upload('story', input.file, contentType);
+    } else {
+      const ext = input.kind === 'photo' ? 'jpg' : input.fileType?.startsWith('video/webm') ? 'webm' : 'mp4';
+      mediaPath = `${input.userId}/${uuid()}.${ext}`;
+      const { error } = await supabase.storage.from(BUCKET).upload(mediaPath, input.file, { contentType, upsert: false });
+      if (error) throw error;
+    }
   }
   onStep?.('saving');
   const { data, error } = await supabase
@@ -201,7 +200,7 @@ export async function publishStory(input: NewStory, onStep?: (step: 'uploading' 
     .select('*')
     .single();
   if (error) {
-    if (mediaPath) await supabase.storage.from(BUCKET).remove([mediaPath]);
+    if (mediaPath) await removePaths(BUCKET, [mediaPath]); // don't leave the file behind
     throw error;
   }
   return (await hydrate([data as StoryRow], input.userId))[0];
@@ -210,7 +209,7 @@ export async function publishStory(input: NewStory, onStep?: (step: 'uploading' 
 export async function deleteStory(story: Story) {
   const { error } = await supabase.from('stories').delete().eq('id', story.id);
   if (error) throw error;
-  if (story.mediaPath) void supabase.storage.from(BUCKET).remove([story.mediaPath]);
+  if (story.mediaPath) void removePaths(BUCKET, [story.mediaPath]);
 }
 
 export async function recordView(storyId: string) {

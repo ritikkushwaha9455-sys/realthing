@@ -1,10 +1,12 @@
 import { errorMessage } from '../lib/errors';
 import { UPLOAD_RULES, fileProblem } from '../lib/media';
+import { R2_UPLOADS, r2Upload } from '../lib/r2';
+import { removePaths, signPaths } from '../lib/storage';
 import { supabase } from '../lib/supabase';
 import { uuid } from '../lib/uuid';
 import type { ChatMessage, ChatReceipt, ConversationSummary, MessagePrivacy } from '../types/models';
 
-const CHAT_BUCKET = 'chat-media';
+const CHAT_BUCKET = 'chat-media' as const;
 export const MESSAGE_LIMIT = 2000;
 export const PAGE = 40;
 /** Must match edit_window in supabase/upgrade-messages.sql. */
@@ -40,12 +42,7 @@ export const toMessage = (row: MessageRow, imageUrl: string | null = null): Chat
 
 /** Private chat photos are shown through short-lived signed links. */
 export async function signChatImages(rows: MessageRow[]): Promise<ChatMessage[]> {
-  const paths = [...new Set(rows.map((row) => row.image_path).filter((path): path is string => Boolean(path)))];
-  const urls = new Map<string, string>();
-  if (paths.length) {
-    const { data } = await supabase.storage.from(CHAT_BUCKET).createSignedUrls(paths, 60 * 60);
-    for (const item of data ?? []) if (item.path && item.signedUrl) urls.set(item.path, item.signedUrl);
-  }
+  const urls = await signPaths(CHAT_BUCKET, rows.map((row) => row.image_path), 60 * 60);
   return rows.map((row) => toMessage(row, row.image_path ? urls.get(row.image_path) ?? null : null));
 }
 
@@ -115,6 +112,7 @@ export async function fetchMessages(conversationId: string, before?: string): Pr
 export async function uploadChatImage(conversationId: string, userId: string, file: File): Promise<string> {
   const problem = fileProblem('chat', file);
   if (problem) throw new Error(problem);
+  if (R2_UPLOADS) return r2Upload('chat', file, file.type, { conversationId });
   const path = `${conversationId}/${userId}/${uuid()}.${UPLOAD_RULES.chat.types[file.type]}`;
   const { error } = await supabase.storage.from(CHAT_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
   if (error) throw error;
@@ -145,7 +143,7 @@ export async function editMessage(messageId: string, body: string): Promise<Chat
 export async function unsendMessage(message: ChatMessage): Promise<ChatMessage> {
   const { data, error } = await supabase.rpc('unsend_message', { p_message: message.id });
   if (error) throw error;
-  if (message.imagePath) void supabase.storage.from(CHAT_BUCKET).remove([message.imagePath]);
+  if (message.imagePath) void removePaths(CHAT_BUCKET, [message.imagePath]);
   return toMessage(data as MessageRow);
 }
 

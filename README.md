@@ -425,6 +425,45 @@ Feed videos load when they get close to the screen and play by themselves when a
 - **Updates:** `npm run build` stamps `sw.js` with a build id, so after each deploy open apps show **Update ready → Refresh**.
 - **Speed:** screens other than Home, Log in and Profile load the first time they're opened, and the bottom-bar screens are fetched quietly a few seconds after the first screen (skipped with Data Saver).
 
+## Cloudflare R2 media storage
+
+New photos, videos, songs, story files, profile photos and chat photos can be stored in **Cloudflare R2** (10 GB-month free on Standard storage) instead of Supabase Storage. Supabase stays the database and login. Old files stay in Supabase and keep working.
+
+**How it works**
+- `cloudflare/media-worker/` is a small Cloudflare Worker connected straight to the R2 bucket `realfeed-media` (no R2 access keys exist anywhere). It uploads (`/upload`), makes short-lived links (`/sign`), deletes (`/delete`) and serves files with Range support for video seeking (`/f/...`).
+- Every upload, link and delete is checked by Supabase with the person's own login: `public.media_access()` in `supabase/upgrade-r2-media.sql` has the same rules as the Storage policies (private accounts, story audience, chat members, admins). Files are checked by type, size and their first bytes; names are made by the Worker (`<user>/r2-<uuid>.<ext>`, chat: `<conversation>/<user>/r2-…`), so nothing can be overwritten.
+- Private files (posts, stories, chat) open only through signed links (6 h / 1 h, like before). Profile photos are public.
+- `media_objects` keeps the size, type and owner of each R2 file for Admin → Storage & usage → Cloudflare R2.
+- Names starting with `r2-` are read from R2; everything else from Supabase. No existing row changes.
+
+**Settings (both public, in `.env`; `npm run deploy` copies them to GitHub)**
+- `VITE_MEDIA_WORKER_URL` — the Worker address, e.g. `https://realfeed-media.NAME.workers.dev`
+- `VITE_MEDIA_UPLOADS=r2` — new uploads go to R2 (`supabase` = back to Supabase Storage)
+- Worker secrets (Cloudflare only, set with `npm run setup` in `cloudflare/media-worker`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `MEDIA_SIGNING_KEY`.
+
+**Set up (once)**
+1. Cloudflare dashboard → R2 → create bucket `realfeed-media` (Automatic location, Standard, public access off).
+2. Supabase → SQL Editor → run `supabase/upgrade-r2-media.sql`.
+3. `cd cloudflare\media-worker` → `npm install` → `npx wrangler login` → `npm run deploy` → `npm run setup` → open the Worker address (should show `"bucketConnected":true,"secretsSet":true`).
+4. `npm run connect` (writes the two `.env` lines) → back in the project folder `npm run dev` to try it → `npm run deploy` to publish.
+
+**Admin dashboard (Admin → Storage & usage → Cloudflare R2; Overview has an R2 meter too)**
+- Connection check: Worker online, bucket connected, Worker secrets, Supabase SQL, uploads to R2, Cloudflare numbers.
+- Meters against the free allowance: storage (10 GB), Class A (1 million/month), Class B (10 million/month), Worker requests today (100,000/day), an estimated bill, and a warning from 80%.
+- Without the optional analytics token, storage and uploads are counted by Realfeed (Supabase `media_objects`); views and Worker requests need Cloudflare's numbers:
+  1. Cloudflare dashboard → profile icon (top right) → **My Profile → API Tokens → Create Token → Create Custom Token**.
+  2. Name `realfeed-analytics`; Permissions: **Account → Account Analytics → Read** (nothing else); Account Resources: your account → **Continue to summary → Create Token** → copy it (shown once).
+  3. `cd cloudflare\media-worker` → `npm run analytics` → paste your Account ID (R2 overview page) and the token (typed hidden). It is checked with Cloudflare and saved only as Worker secrets `CF_ACCOUNT_ID` / `CF_ANALYTICS_TOKEN`. Never put it in `.env`, GitHub or chat.
+- The Worker reads Cloudflare's GraphQL Analytics API (admins only, cached 5 minutes; Refresh asks again).
+
+**Rollback**
+- Uploads back to Supabase: `cd cloudflare\media-worker` → `npm run uploads:off` → project folder → `npm run deploy`. Files already in R2 keep showing.
+- Remove `VITE_MEDIA_WORKER_URL` only if no R2 files are in use. `supabase/rollback-r2-media.sql` removes the SQL part.
+
+**Costs to watch (Cloudflare dashboard → R2 → Metrics, and Billing)**: storage over 10 GB-month, Class A (uploads) over 1 million/month, Class B (views) over 10 million/month; Workers Free plan allows 100,000 requests a day. Never turn on "Infrequent Access" or the Workers paid plan without checking prices.
+
+**Old files** are not copied yet. A separate, tested copy step (dry run first, nothing deleted) can be added once new uploads are working.
+
 ## Google AdSense
 
 `index.html` loads the AdSense script once (`ca-pub-1235850827302516`, Auto ads) and `public/ads.txt` holds the matching line. Turn ads on/off, exclude pages and check approval and earnings in the AdSense dashboard.

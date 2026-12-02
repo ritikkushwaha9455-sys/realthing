@@ -1,3 +1,5 @@
+import { isR2Path, r2PublicUrl, r2Upload, R2_UPLOADS } from './r2';
+import { removePaths, signPaths } from './storage';
 import { uuid } from './uuid';
 import { AVATAR_BUCKET, MEDIA_BUCKET, supabase } from './supabase';
 
@@ -43,6 +45,9 @@ export async function uploadFile(kind: UploadKind, userId: string, file: File): 
   const rule = UPLOAD_RULES[kind];
   const extension = kind === 'audio' ? 'mp3' : rule.types[file.type];
   const contentType = kind === 'audio' ? 'audio/mpeg' : file.type;
+  // Cloudflare R2 (when switched on): the Worker checks the file and permission and picks the name.
+  if (R2_UPLOADS) return r2Upload(kind === 'avatar' ? 'avatar' : 'post', file, contentType);
+
   const bucket = kind === 'avatar' ? AVATAR_BUCKET : MEDIA_BUCKET;
   const path = `${userId}/${uuid()}.${extension}`;
 
@@ -54,31 +59,18 @@ export async function uploadFile(kind: UploadKind, userId: string, file: File): 
 }
 
 export async function removeFiles(paths: (string | null | undefined)[]) {
-  const real = paths.filter((path): path is string => Boolean(path));
-  if (real.length === 0) return;
-  const { error } = await supabase.storage.from(MEDIA_BUCKET).remove(real);
+  const { error } = await removePaths(MEDIA_BUCKET, paths);
   if (error) console.error('Could not remove files', error);
 }
 
-export const avatarPublicUrl = (path: string) => supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl;
+export const avatarPublicUrl = (path: string) =>
+  isR2Path(path) ? r2PublicUrl(AVATAR_BUCKET, path) : supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl;
 
 const SIGNED_URL_SECONDS = 60 * 60 * 6;
 
 /** One request for every private file on screen. Files the viewer may not see simply get no link. */
 export async function signMediaPaths(paths: string[]): Promise<Map<string, string>> {
-  const unique = [...new Set(paths)];
-  const result = new Map<string, string>();
-  if (unique.length === 0) return result;
-
-  const { data, error } = await supabase.storage.from(MEDIA_BUCKET).createSignedUrls(unique, SIGNED_URL_SECONDS);
-  if (error) {
-    console.error('Could not sign media links', error);
-    return result;
-  }
-  for (const item of data ?? []) {
-    if (item.path && item.signedUrl && !item.error) result.set(item.path, item.signedUrl);
-  }
-  return result;
+  return signPaths(MEDIA_BUCKET, paths, SIGNED_URL_SECONDS);
 }
 
 /** Reels limits (change here). */

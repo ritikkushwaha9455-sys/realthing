@@ -1,3 +1,5 @@
+import { MEDIA_WORKER_URL, r2Remove } from '../lib/r2';
+import { removePaths } from '../lib/storage';
 import { supabase } from '../lib/supabase';
 
 export interface DayCount {
@@ -429,6 +431,31 @@ export async function fetchUsage(): Promise<AdminUsage> {
   };
 }
 
+export interface R2Usage {
+  totalBytes: number;
+  totalFiles: number;
+  uploadsThisMonth: number;
+  bytesThisMonth: number;
+  buckets: { bucket: string; bytes: number; files: number }[];
+}
+
+/** What Realfeed has stored in Cloudflare R2 (recorded at upload time). null = R2 SQL not installed. */
+export async function fetchR2Usage(): Promise<R2Usage | null> {
+  const { data, error } = await supabase.rpc('admin_r2_usage');
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return null;
+    throw error;
+  }
+  const raw = (data ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  return {
+    totalBytes: num(raw.total_bytes),
+    totalFiles: num(raw.total_files),
+    uploadsThisMonth: num(raw.uploads_this_month),
+    bytesThisMonth: num(raw.bytes_this_month),
+    buckets: (Array.isArray(raw.buckets) ? raw.buckets : []).map((b: Record<string, unknown>) => ({ bucket: String(b.bucket), bytes: num(b.bytes), files: num(b.files) })),
+  };
+}
+
 /** Removes expired / leftover story files (through the Storage API), then the expired story rows. */
 export async function cleanUpExpiredStories(onProgress?: (removedFiles: number) => void): Promise<{ files: number; bytes: number; rows: number }> {
   let files = 0;
@@ -445,6 +472,23 @@ export async function cleanUpExpiredStories(onProgress?: (removedFiles: number) 
     files += gone.size;
     bytes += list.filter((item) => gone.has(item.path)).reduce((sum, item) => sum + num(item.bytes), 0);
     onProgress?.(files);
+  }
+  // Story files stored in Cloudflare R2.
+  if (MEDIA_WORKER_URL) {
+    for (let round = 0; round < 20; round += 1) {
+      const { data, error } = await supabase.rpc('admin_r2_story_cleanup_list', { p_limit: 100 });
+      if (error) {
+        if (error.code === 'PGRST202' || error.code === '42883') break; // R2 SQL not installed yet
+        throw error;
+      }
+      const list = (data ?? []) as { path: string; bytes: number }[];
+      if (!list.length) break;
+      const gone = new Set(await r2Remove('stories', list.map((item) => item.path)));
+      if (!gone.size) break;
+      files += gone.size;
+      bytes += list.filter((item) => gone.has(item.path)).reduce((sum, item) => sum + num(item.bytes), 0);
+      onProgress?.(files);
+    }
   }
   const { data: rows, error } = await supabase.rpc('admin_delete_expired_stories');
   if (error) throw error;
@@ -479,7 +523,7 @@ export async function fetchAdminStories(limit = 30, offset = 0): Promise<AdminSt
 export async function deleteStoryAsAdmin(story: Pick<AdminStory, 'id' | 'media_path'>) {
   const { error } = await supabase.from('stories').delete().eq('id', story.id);
   if (error) throw error;
-  if (story.media_path) await supabase.storage.from('stories').remove([story.media_path]);
+  if (story.media_path) await removePaths('stories', [story.media_path]);
 }
 
 export interface AdminAccount {
@@ -606,7 +650,7 @@ export async function deleteContent(item: ContentItem) {
   const { error } = await supabase.from('posts').delete().eq('id', item.id);
   if (error) throw error;
   const paths = item.paths.filter((path): path is string => Boolean(path));
-  if (paths.length) await supabase.storage.from('post-media').remove(paths);
+  if (paths.length) await removePaths('post-media', paths);
 }
 
 // ---------------------------------------------------------------------------

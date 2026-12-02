@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom';
 import { formatCount, timeAgo } from '../../lib/format';
-import { exactTime, fetchUsage, formatBytes, formatDay, type AdminAnalytics, type DateRange, type RecentEvent } from '../../services/admin';
+import { MEDIA_WORKER_URL } from '../../lib/r2';
+import { exactTime, fetchR2Usage, fetchUsage, formatBytes, formatDay, type AdminAnalytics, type DateRange, type RecentEvent } from '../../services/admin';
 import { Icon } from '../ui/Icon';
 import { UserName } from '../ui/UserName';
 import { DayBars, PanelError, SectionTitle, Skeleton, StatTile, UsageMeter } from './charts';
 import { loadLimits } from './limits';
+import { R2_FREE } from './R2Section';
 import { useAdminQuery, type AdminQuery } from './useAdminQuery';
 
 export const ACTIVE_NOTE = 'Active = signed-in people who opened Realfeed, posted, replied, liked, sent a message or used stories.';
@@ -25,6 +27,8 @@ const RECENT: Record<RecentEvent['kind'], { icon: string; text: (event: RecentEv
 
 export function OverviewPanel({ analytics, range, refreshKey }: { analytics: AdminQuery<AdminAnalytics>; range: DateRange; refreshKey: number }) {
   const usage = useAdminQuery(fetchUsage, [refreshKey]);
+  const r2 = useAdminQuery(() => (MEDIA_WORKER_URL ? fetchR2Usage() : Promise.resolve(null)), [refreshKey]);
+  const r2Pct = r2.data ? r2.data.totalBytes / (R2_FREE.storageGb * 1024 ** 3) : 0;
   const a = analytics.data;
   const t = a?.totals;
   const loading = analytics.loading && !a;
@@ -37,6 +41,7 @@ export function OverviewPanel({ analytics, range, refreshKey }: { analytics: Adm
   const alerts: { icon: string; text: string; to: string; action: string }[] = [];
   if (t && t.reportsOpen > 0) alerts.push({ icon: 'flag', text: `${formatCount(t.reportsOpen)} reported ${t.reportsOpen === 1 ? 'post is' : 'posts are'} waiting for review.`, to: '/admin/reports', action: 'Review' });
   if (t?.verificationPending) alerts.push({ icon: 'verified_user', text: `${formatCount(t.verificationPending)} blue-tick ${t.verificationPending === 1 ? 'request' : 'requests'} waiting.`, to: '/admin/verification', action: 'Open' });
+  if (r2Pct >= 0.8) alerts.push({ icon: 'warning', text: `Cloudflare R2 is at ${Math.round(r2Pct * 100)}% of the free ${R2_FREE.storageGb} GB.`, to: '/admin/usage', action: 'See usage' });
   if (dbPct >= 0.8) alerts.push({ icon: 'warning', text: `Database is at ${Math.round(dbPct * 100)}% of your plan limit.`, to: '/admin/usage', action: 'See usage' });
   if (filesPct >= 0.8) alerts.push({ icon: 'warning', text: `File storage is at ${Math.round(filesPct * 100)}% of your plan limit.`, to: '/admin/usage', action: 'See usage' });
 
@@ -101,7 +106,18 @@ export function OverviewPanel({ analytics, range, refreshKey }: { analytics: Adm
       ) : (
         <div className="grid grid-cols-1 gap-md md:grid-cols-2">
           <UsageMeter loading={usage.loading && !usage.data} icon="database" label="Database" used={usage.data?.database.bytes ?? null} limit={limits.databaseMb * 1024 ** 2} format={formatBytes} />
-          <UsageMeter loading={usage.loading && !usage.data} icon="hard_drive" label="Files (photos, videos, audio)" used={usage.data?.storage?.totalBytes ?? null} limit={limits.storageGb * 1024 ** 3} format={formatBytes} note={usage.data?.storage ? `${formatCount(usage.data.storage.totalFiles)} files` : undefined} />
+          <UsageMeter loading={usage.loading && !usage.data} icon="hard_drive" label={MEDIA_WORKER_URL ? 'Files in Supabase' : 'Files (photos, videos, audio)'} used={usage.data?.storage?.totalBytes ?? null} limit={limits.storageGb * 1024 ** 3} format={formatBytes} note={usage.data?.storage ? `${formatCount(usage.data.storage.totalFiles)} files` : undefined} />
+          {MEDIA_WORKER_URL && (
+            <UsageMeter
+              loading={r2.loading && !r2.data}
+              icon="hard_drive"
+              label="Files in Cloudflare R2"
+              used={r2.data?.totalBytes ?? null}
+              limit={R2_FREE.storageGb * 1024 ** 3}
+              format={formatBytes}
+              note={r2.data ? `${formatCount(r2.data.totalFiles)} files · ${R2_FREE.storageGb} GB free · details in Storage & usage` : r2.error ? 'Couldn’t read R2 usage.' : !r2.loading ? 'Run supabase/upgrade-r2-media.sql to see R2 usage.' : undefined}
+            />
+          )}
         </div>
       )}
 
