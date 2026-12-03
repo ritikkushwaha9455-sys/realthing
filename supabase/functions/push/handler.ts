@@ -7,10 +7,12 @@
 // Who gets what is decided in the database (public.push_claim), never by the request: a request can
 // only make a real, not-yet-sent notification go out to the people it was meant for, once.
 //
-// Secrets (set by `npm run setup:push`, never commit them):
-//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (e.g. https://realfeed.sbs)
+// Secrets (set by `npm run setup:push` / `npm run setup:android`, never commit them):
+//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (e.g. https://realfeed.sbs)   → browsers
+//   FCM_SERVICE_ACCOUNT_B64 (the Firebase service-account file, base64)              → Android app
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 
+import { parseServiceAccount, sendFcm } from './fcm.ts';
 import { sameText, sendPush, sign, type PushTarget, type VapidKeys } from './webpush.ts';
 
 type Env = (name: string) => string | undefined;
@@ -25,9 +27,11 @@ const CORS = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
+type Target = PushTarget & { platform?: 'web' | 'android' };
+
 interface Claim {
   payload: Record<string, unknown> & { type: string; call_id?: string; callee_id?: string };
-  targets: PushTarget[];
+  targets: Target[];
   ttl: number;
   urgency: 'high' | 'normal';
   topic: string;
@@ -60,6 +64,7 @@ export function createHandler(env: Env, fetcher: typeof fetch = fetch) {
     subject: env('VAPID_SUBJECT') || 'https://realfeed.sbs',
   };
   const ready = Boolean(supabaseUrl && serviceKey && keys.publicKey && keys.privateKey);
+  const firebase = parseServiceAccount(env('FCM_SERVICE_ACCOUNT_B64'));
   const declineSecret = `realfeed-decline:${keys.privateKey}`;
 
   async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
@@ -84,7 +89,14 @@ export function createHandler(env: Env, fetcher: typeof fetch = fetch) {
       };
     }
     const results = await Promise.allSettled(
-      claim.targets.map((target) => sendPush(target, payload, keys, { ttl: claim.ttl, urgency: claim.urgency, topic: claim.topic }, fetcher)),
+      claim.targets.map((target) => {
+        if (target.platform === 'android') {
+          // The Realfeed Android app: a data message that rings full screen.
+          if (!firebase) return Promise.resolve(503);
+          return sendFcm(firebase, target.endpoint.replace(/^fcm:/, ''), payload, claim.ttl, fetcher);
+        }
+        return sendPush(target, payload, keys, { ttl: claim.ttl, urgency: claim.urgency, topic: claim.topic }, fetcher);
+      }),
     );
     let sent = 0;
     let failed = 0;
@@ -97,7 +109,8 @@ export function createHandler(env: Env, fetcher: typeof fetch = fetch) {
         }
         failed++;
         // 404 / 410: that phone turned notifications off or uninstalled the app. 400/403: the address is broken.
-        if (status === 404 || status === 410 || status === 400 || status === 403) {
+        const android = claim.targets[i].platform === 'android';
+        if (status === 404 || status === 410 || (!android && (status === 400 || status === 403))) {
           await rpc('push_forget', { p_endpoint: claim.targets[i].endpoint }).catch(() => undefined);
         } else if (result.status === 'rejected') {
           console.error('push send failed', String(result.reason).slice(0, 200));
@@ -110,7 +123,7 @@ export function createHandler(env: Env, fetcher: typeof fetch = fetch) {
   return async function handle(request: Request): Promise<Response> {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (!ready) return json(503, { error: 'Notifications aren’t set up yet. Run npm run setup:push.' });
-    if (request.method === 'GET') return json(200, { publicKey: keys.publicKey });
+    if (request.method === 'GET') return json(200, { publicKey: keys.publicKey, android: Boolean(firebase) });
     if (request.method !== 'POST') return json(405, { error: 'Method not allowed' });
 
     let body: Record<string, unknown>;

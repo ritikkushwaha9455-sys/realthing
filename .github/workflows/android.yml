@@ -1,0 +1,77 @@
+name: Android app
+
+# Builds the Realfeed Android app (android/) and publishes the APK:
+#   • GitHub release "android-latest" (realfeed.apk)
+#   • https://realfeed.sbs/download/realfeed.apk (the site deploy copies it in)
+# Needs the secrets made once by `npm run setup:android`:
+#   ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, GOOGLE_SERVICES_JSON_B64
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Check the app's secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GOOGLE_SERVICES_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$GOOGLE_SERVICES_B64" ]; then
+            echo "::error::The Android app isn't set up yet. Run: npm run setup:android"
+            exit 1
+          fi
+          echo "$GOOGLE_SERVICES_B64" | base64 -d > android/app/google-services.json
+          echo "$KEYSTORE_B64" | base64 -d > android/app/release.p12
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build the APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+
+      - name: Publish the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -f android/app/release.p12 android/app/google-services.json
+          cp android/app/build/outputs/apk/release/app-release.apk realfeed.apk
+          ls -la realfeed.apk
+          if ! gh release view android-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create android-latest --repo "$GITHUB_REPOSITORY" --title "Realfeed Android app" \
+              --notes "Install on Android: download realfeed.apk on the phone and open it. Also at https://realfeed.sbs/download/realfeed.apk" --latest=false
+          fi
+          gh release upload android-latest realfeed.apk --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Put it on the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

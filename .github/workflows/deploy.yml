@@ -39,6 +39,14 @@ jobs:
           VITE_MEDIA_WORKER_URL: ${{ secrets.VITE_MEDIA_WORKER_URL }}
           VITE_MEDIA_UPLOADS: ${{ secrets.VITE_MEDIA_UPLOADS }}
 
+      - name: Add the Android app download (once it has been built)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist/download
+          gh release download android-latest --repo "$GITHUB_REPOSITORY" --pattern realfeed.apk --dir dist/download --clobber \
+            || echo "No Android app built yet (npm run setup:android)"
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 

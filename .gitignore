@@ -19,9 +19,22 @@ supabase/.branches
 Thumbs.db
 *.log
 
-token.txt
-
-token.txt
-
+# Cloudflare Worker local files (never commit .dev.vars: it holds local secrets)
 .wrangler
 cloudflare/media-worker/.dev.vars
+
+# Android app: build output and the files made by `npm run setup:android` (never commit these)
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+android/app/google-services.json
+android/app/release.p12
+android-signing/
+*.p12
+*.jks
+*firebase-adminsdk*.json
+
+# never commit tokens
+token.txt
+*token*.txt

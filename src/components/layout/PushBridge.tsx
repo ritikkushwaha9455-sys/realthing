@@ -10,7 +10,12 @@ export function PushBridge() {
   const userId = user?.id;
 
   useEffect(() => {
-    if (userId) void syncPush(userId);
+    if (!userId) return;
+    void syncPush(userId);
+    // Realfeed Android app: Firebase gave the phone a (new) push token.
+    const onToken = () => void syncPush(userId);
+    window.addEventListener('realfeed-push-token', onToken);
+    return () => window.removeEventListener('realfeed-push-token', onToken);
   }, [userId]);
 
   useEffect(() => {

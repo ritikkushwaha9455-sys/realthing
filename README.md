@@ -439,6 +439,18 @@ Calls ring and new messages show even when Realfeed is closed or the phone is lo
 - **Privacy:** only each device's push address is stored (`push_subscriptions`). The message text travels inside the notification, encrypted for that one device (RFC 8291); the push services can't read it. The service worker shows notifications and stores nothing.
 - **Set up (once):** `npm run setup:push` (logs in to Supabase, makes the keys, saves them as Supabase secrets, deploys `supabase/functions/push`), then run `supabase/upgrade-push.sql` in the SQL Editor. Undo: `rollback-push.sql`.
 
+## Android app (calls that ring like a phone call)
+
+Websites can't take over the screen or play a ringtone when they're closed, so `android/` is a small Android app that shows realfeed.sbs inside the app and adds real call ringing:
+- **Incoming call:** full-screen call screen over the lock screen (or a call banner while the phone is in use) with the phone's ringtone and vibration, **Answer** / **Decline**. Answer opens the call in the app; Decline ends it without opening. Unanswered → "Missed call". Messages show as notifications.
+- **Everything else** is the website itself (login, feed, chat, calls); updates to the site show up in the app at once. Ads are not shown inside the app. "Continue with Google" opens in the browser and comes back to the app.
+- **How it rings:** the `push` function sends a high-priority Firebase Cloud Messaging data message to the app's token (`push_subscriptions` with platform `android`); `PushService` shows a CallStyle notification with a full-screen intent (`IncomingCallActivity`) and the ringtone on repeat until answered, declined or 45 s pass.
+- **Set up (once):** Firebase (free): create a project → add an Android app with package `sbs.realfeed.app` → download `google-services.json`; Project settings → Service accounts → Generate new private key. Then `npm run setup:android` (finds both files in Downloads, makes the signing key in `android-signing/`, saves GitHub + Supabase secrets, redeploys `push`) and `npm run deploy`. Re-run `supabase/upgrade-push.sql` once.
+- **Build:** `.github/workflows/android.yml` builds the signed APK on GitHub (nothing to install on your computer) and publishes it to the `android-latest` release and **https://realfeed.sbs/download/realfeed.apk**. Install it on the phone (allow "install unknown apps" once).
+- **Keep `android-signing/` safe** (back it up): every update must be signed with the same key. It's in `.gitignore`, and `npm run deploy` refuses to commit it or the Firebase files.
+- **Google sign-in in the app** needs `sbs.realfeed.app://auth-callback` in Supabase → Authentication → URL Configuration → Redirect URLs.
+- **iPhone:** not possible as a web app; it would need a native iOS app (Apple developer account + CallKit).
+
 ## Install as an app (PWA)
 
 - **Manifest** (`public/manifest.webmanifest`): name/short name Realfeed, `start_url` and `scope` `/`, standalone, portrait, white theme/background, icons 192, 512 and maskable 512 (the real logo), shortcuts to Reels / Messages / Profile, and `related_applications` (webapp) so Chrome can tell the site when it's already installed.

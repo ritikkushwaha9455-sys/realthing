@@ -1,0 +1,18 @@
+// Realfeed Android app (wraps https://realfeed.sbs and adds real phone-call ringing).
+// Built by .github/workflows/android.yml; nothing to install on your computer.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'Realfeed'
+include ':app'

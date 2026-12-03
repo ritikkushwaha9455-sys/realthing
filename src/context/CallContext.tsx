@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CallOverlay } from '../components/calls/CallOverlay';
 import { playHangupTone, playRingback, playRingtone, primeAudio, stopTone } from '../lib/callTones';
+import { inAndroidApp } from '../lib/androidApp';
 import { closeCallNotification, notifyPush } from '../lib/push';
 import { supabase } from '../lib/supabase';
 import {
@@ -420,7 +421,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
         activeRef.current = next;
         return next;
       });
-      playRingtone();
+      // In the Android app with Realfeed in the background, the phone itself rings (full screen).
+      if (!(inAndroidApp() && document.visibilityState === 'hidden')) playRingtone();
       s.timers.push(window.setTimeout(() => activeRef.current?.phase === 'incoming' && finish('Missed call'), Math.max(1, RING_SECONDS - age) * 1000));
       const caller = await fetchCaller(row.caller_id).catch(() => null);
       if (session.current === s && !s.finished) update({ peer: caller });

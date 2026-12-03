@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (459 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (464 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -1078,3 +1078,23 @@ set role anon;
 select pg_temp.act('');
 select pg_temp.expect_error('push: visitors cannot save a device', $$select public.save_push_subscription('https://push.example.com/x', 'BQuinnKey00000000000000000000000000000000000', 'quinnAuth000')$$);
 reset role;
+
+-- Android app tokens (Firebase)
+set role authenticated;
+select pg_temp.act(:'Q');
+select public.save_app_push_token('fGx1Abc_DEF-ghi:APA91bHjklMNOPqrstUVWXyz0123456789abcdefghij');
+select pg_temp.expect_error('push app: junk token refused', $$select public.save_app_push_token('bad token with spaces')$$);
+select pg_temp.expect_error('push app: no web keys pretending to be app tokens', $$select public.save_push_subscription('fcm:abcdefghijklmnopqrstuvwxyz', 'BQuinnKey00000000000000000000000000000000000', 'quinnAuth000')$$);
+select pg_temp.act(:'P');
+select id as pm9 from public.send_message(:'pq', gen_random_uuid(), 'To the app') \gset
+reset role;
+select pg_temp.check('push app: stored as an android device', exists (select 1 from public.push_subscriptions where endpoint = 'fcm:fGx1Abc_DEF-ghi:APA91bHjklMNOPqrstUVWXyz0123456789abcdefghij' and platform = 'android' and user_id = :'Q' and p256dh is null));
+set role service_role;
+select public.push_claim('message', :'pm9') as appmsg \gset
+reset role;
+select pg_temp.check('push app: message goes to the app with platform android', (:'appmsg'::jsonb -> 'targets') @> '[{"platform":"android","endpoint":"fcm:fGx1Abc_DEF-ghi:APA91bHjklMNOPqrstUVWXyz0123456789abcdefghij"}]');
+set role authenticated;
+select pg_temp.act(:'Q');
+select public.remove_push_subscription('fcm:fGx1Abc_DEF-ghi:APA91bHjklMNOPqrstUVWXyz0123456789abcdefghij');
+reset role;
+select pg_temp.check('push app: log out removes the app token', not exists (select 1 from public.push_subscriptions where endpoint like 'fcm:%' and user_id = :'Q'));

@@ -87,7 +87,8 @@ export function canGuide(info: BrowserInfo) {
 
 export const isStandalone = () =>
   ['standalone', 'minimal-ui', 'fullscreen', 'window-controls-overlay'].some((mode) => window.matchMedia(`(display-mode: ${mode})`).matches) ||
-  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+  /RealfeedApp\//.test(navigator.userAgent); // the Realfeed Android app
 
 /** iPhone, iPod or iPad (iPadOS says "Macintosh" but has a touch screen). */
 export const isIOSDevice = () => detectBrowser().platform === 'ios';

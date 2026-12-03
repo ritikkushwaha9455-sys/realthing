@@ -116,6 +116,10 @@ async function main() {
   if (staged.split('\n').some((file) => /(^|\/)\.env$/.test(file) || file.startsWith('node_modules/'))) {
     throw new Error('Refusing to commit .env or node_modules. Check your .gitignore.');
   }
+  // The Android app's signing key and Firebase files are secrets: they live in GitHub / Supabase secrets only.
+  if (staged.split('\n').some((file) => /^android-signing\/|\.(p12|jks|keystore)$|google-services[^/]*\.json$|firebase-adminsdk/i.test(file))) {
+    throw new Error('Refusing to commit the Android signing key or Firebase files. Check your .gitignore.');
+  }
   const branch = run('git', ['branch', '--show-current']).stdout || 'main';
   const startedAt = Date.now() - 60_000; // ignore older runs (allow for clock differences)
   if (staged) {
