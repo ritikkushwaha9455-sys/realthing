@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (437 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (459 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -962,4 +962,119 @@ set role anon;
 select pg_temp.act('');
 select pg_temp.expect_error('calls: visitors cannot call', $$select public.start_call('$$ || :'jk' || $$', 'voice')$$);
 select pg_temp.expect_error('calls: visitors cannot read calls', $$select count(*) from public.calls$$);
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Phone notifications (push)
+-- ---------------------------------------------------------------------------
+reset role;
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
+ ('dddddddd-0000-4000-8000-0000000000a1','pam@example.com','{"full_name":"Pam Push","handle":"pam_push"}', now()),
+ ('dddddddd-0000-4000-8000-0000000000b2','quinn@example.com','{"full_name":"Quinn","handle":"quinn_push"}', now()),
+ ('dddddddd-0000-4000-8000-0000000000c3','ray@example.com','{"full_name":"Ray","handle":"ray_push"}', now());
+\set P 'dddddddd-0000-4000-8000-0000000000a1'
+\set Q 'dddddddd-0000-4000-8000-0000000000b2'
+\set R 'dddddddd-0000-4000-8000-0000000000c3'
+
+set role authenticated;
+select pg_temp.act(:'P');
+select public.start_conversation(:'Q') as pq \gset
+select public.save_push_subscription('https://push.example.com/pam-phone', 'BPamKey0000000000000000000000000000000000000', 'pamAuth00000', 'Chrome on Android');
+select pg_temp.act(:'Q');
+select public.save_push_subscription('https://push.example.com/quinn-phone', 'BQuinnKey00000000000000000000000000000000000', 'quinnAuth000', 'Safari on iPhone');
+select public.save_push_subscription('https://push.example.com/quinn-laptop', 'BQuinnKey11111111111111111111111111111111111', 'quinnAuth111', 'Chrome on Windows');
+select pg_temp.expect_error('push: people cannot read push addresses', $$select count(*) from public.push_subscriptions$$);
+select pg_temp.expect_error('push: people cannot run the sender', $$select public.push_claim('message', gen_random_uuid())$$);
+select pg_temp.expect_error('push: only https push addresses', $$select public.save_push_subscription('http://evil.test/x', 'BQuinnKey00000000000000000000000000000000000', 'quinnAuth000')$$);
+
+select pg_temp.act(:'P');
+select id as pc1 from public.start_call(:'pq', 'video') \gset
+reset role;
+set role service_role;
+select public.push_claim('call', :'pc1') as ring \gset
+select pg_temp.check('push: ringing call → the person called, both devices', (:'ring'::jsonb -> 'payload' ->> 'type') = 'call' and jsonb_array_length(:'ring'::jsonb -> 'targets') = 2 and (:'ring'::jsonb -> 'targets') @> '[{"endpoint":"https://push.example.com/quinn-phone"}]' and not ((:'ring'::jsonb -> 'targets') @> '[{"endpoint":"https://push.example.com/pam-phone"}]'));
+select pg_temp.check('push: ring says who and what', (:'ring'::jsonb #>> '{payload,from,name}') = 'Pam Push' and (:'ring'::jsonb #>> '{payload,kind}') = 'video' and (:'ring'::jsonb #>> '{payload,callee_id}') = :'Q' and (:'ring'::jsonb ->> 'ttl')::int between 5 and 45);
+select pg_temp.check('push: a ring is sent only once', public.push_claim('call', :'pc1') is null);
+reset role;
+set role authenticated;
+select pg_temp.act(:'P');
+select public.end_call(:'pc1') is not null as ended \gset
+reset role;
+set role service_role;
+select pg_temp.check('push: cancelled call → "missed call" once', (public.push_claim('call', :'pc1') -> 'payload' ->> 'type') = 'missed_call' and public.push_claim('call', :'pc1') is null);
+
+reset role;
+set role authenticated;
+select pg_temp.act(:'P');
+select id as pm1 from public.send_message(:'pq', gen_random_uuid(), 'Hello Quinn!') \gset
+reset role;
+set role service_role;
+select public.push_claim('message', :'pm1') as msg \gset
+select pg_temp.check('push: new message → the other person, with the text', (:'msg'::jsonb #>> '{payload,text}') = 'Hello Quinn!' and (:'msg'::jsonb #>> '{payload,from,handle}') = 'pam_push' and jsonb_array_length(:'msg'::jsonb -> 'targets') = 2 and not ((:'msg'::jsonb -> 'targets') @> '[{"endpoint":"https://push.example.com/pam-phone"}]'));
+select pg_temp.check('push: a message is sent only once', public.push_claim('message', :'pm1') is null);
+select pg_temp.check('push: unknown ids send nothing', public.push_claim('message', gen_random_uuid()) is null and public.push_claim('call', gen_random_uuid()) is null and public.push_claim('other', :'pm1') is null);
+
+reset role;
+set role authenticated;
+select pg_temp.act(:'P');
+select id as pm2 from public.send_message(:'pq', gen_random_uuid(), repeat('long words ', 30)) \gset
+reset role;
+set role service_role;
+select pg_temp.check('push: long messages are shortened', char_length(public.push_claim('message', :'pm2') #>> '{payload,text}') = 140);
+
+reset role;
+set role authenticated;
+select pg_temp.act(:'Q');
+select public.set_conversation_muted(:'pq', true);
+select pg_temp.act(:'P');
+select id as pm3 from public.send_message(:'pq', gen_random_uuid(), 'You muted me') \gset
+reset role;
+set role service_role;
+select pg_temp.check('push: muted chats send no message notifications', public.push_claim('message', :'pm3') is null);
+reset role;
+set role authenticated;
+select pg_temp.act(:'Q');
+select public.set_conversation_muted(:'pq', false);
+
+-- Decline from the notification
+select pg_temp.act(:'P');
+select id as pc2 from public.start_call(:'pq', 'voice') \gset
+reset role;
+set role service_role;
+select pg_temp.check('push decline: wrong person → nothing', not public.push_decline_call(:'pc2', :'P'));
+select public.push_decline_call(:'pc2', :'Q') as declined_ok \gset
+select pg_temp.check('push decline: twice is harmless', not public.push_decline_call(:'pc2', :'Q'));
+reset role;
+select pg_temp.check('push decline: the person called → declined', :'declined_ok'::boolean and (select status = 'declined' and ended_by = :'Q' from public.calls where id = :'pc2'));
+select pg_temp.check('push decline: chat line written', exists (select 1 from public.messages where call ->> 'id' = :'pc2' and body = 'Voice call declined'));
+
+-- Devices
+reset role;
+set role authenticated;
+select pg_temp.act(:'R');
+select public.save_push_subscription('https://push.example.com/quinn-laptop', 'BRayKey000000000000000000000000000000000000000', 'rayAuth00000', 'Chrome on Windows');
+reset role;
+select pg_temp.check('push: a shared computer follows whoever is logged in', (select user_id = :'R' from public.push_subscriptions where endpoint = 'https://push.example.com/quinn-laptop'));
+set role authenticated;
+select pg_temp.act(:'Q');
+select public.remove_push_subscription('https://push.example.com/pam-phone');
+reset role;
+select pg_temp.check('push: cannot remove someone else''s device', exists (select 1 from public.push_subscriptions where endpoint = 'https://push.example.com/pam-phone'));
+set role authenticated;
+select pg_temp.act(:'P');
+select public.remove_push_subscription('https://push.example.com/pam-phone');
+reset role;
+select pg_temp.check('push: turn off on this device', not exists (select 1 from public.push_subscriptions where endpoint = 'https://push.example.com/pam-phone'));
+set role authenticated;
+select pg_temp.act(:'R');
+select public.save_push_subscription('https://push.example.com/ray-' || g, 'BRayKey000000000000000000000000000000000000000', 'rayAuth00000') from generate_series(1, 12) g;
+reset role;
+select pg_temp.check('push: at most 10 devices per person', (select count(*) from public.push_subscriptions where user_id = :'R') = 10);
+set role service_role;
+select public.push_forget('https://push.example.com/quinn-phone');
+reset role;
+select pg_temp.check('push: dead push addresses are forgotten', not exists (select 1 from public.push_subscriptions where endpoint = 'https://push.example.com/quinn-phone'));
+set role anon;
+select pg_temp.act('');
+select pg_temp.expect_error('push: visitors cannot save a device', $$select public.save_push_subscription('https://push.example.com/x', 'BQuinnKey00000000000000000000000000000000000', 'quinnAuth000')$$);
 reset role;

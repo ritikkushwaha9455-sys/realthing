@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CallOverlay } from '../components/calls/CallOverlay';
 import { playHangupTone, playRingback, playRingtone, primeAudio, stopTone } from '../lib/callTones';
+import { closeCallNotification, notifyPush } from '../lib/push';
 import { supabase } from '../lib/supabase';
 import {
   answerCall,
@@ -67,6 +68,20 @@ const RING_SECONDS = 45;
 const CONNECT_TIMEOUT_MS = 30_000;
 const RECONNECT_GRACE_MS = 12_000;
 const PING_MS = 20_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A call opened from a notification (?call=…&answer=1), read once when the app starts. */
+function callFromAddress(): { id: string; answer: boolean } | null {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('call');
+  if (!id || !UUID.test(id)) return null;
+  const answer = params.get('answer') === '1';
+  params.delete('call');
+  params.delete('answer');
+  const rest = params.toString();
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
+  return { id, answer };
+}
 
 interface Session {
   call: CallRow | null;
@@ -144,6 +159,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (s.finished) return;
       s.finished = true;
       stopTone();
+      if (s.call) void closeCallNotification(s.call.id);
       s.timers.forEach((timer) => window.clearTimeout(timer));
       window.clearTimeout(s.flushTimer);
       window.clearTimeout(s.disconnectTimer);
@@ -193,7 +209,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const phase = activeRef.current?.phase;
       if (callId) {
         endCall(callId, reason)
-          .then((row) => row && !s.finished && finish(text ?? endedText(row, role)))
+          .then((row) => {
+            // Rang but nobody answered: their phone shows "Missed call" instead of ringing on.
+            if (row?.status === 'missed' && role === 'caller') notifyPush('call', callId);
+            if (row && !s.finished) finish(text ?? endedText(row, role));
+          })
           .catch(() => undefined);
       }
       if (reason === 'failed') {
@@ -350,6 +370,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         return;
       }
       update({ callId: s.call.id });
+      notifyPush('call', s.call.id); // rings their phone even if Realfeed is closed there
       playRingback();
       s.timers.push(window.setTimeout(() => activeRef.current?.phase === 'outgoing' && hangup('timeout', 'No answer'), RING_SECONDS * 1000));
     },
@@ -412,6 +433,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const current = activeRef.current;
     if (!s.call || !current || current.phase !== 'incoming') return;
     stopTone();
+    void closeCallNotification(s.call.id);
     update({ phase: 'connecting' });
     try {
       s.local = await getMedia(current.kind);
@@ -471,30 +493,58 @@ export function CallProvider({ children }: { children: ReactNode }) {
     sendState(current.muted, cameraOff);
   }, [sendState, update]);
 
+  const switching = useRef(false);
   const switchCamera = useCallback(async () => {
     const s = session.current;
     const current = activeRef.current;
-    if (!current || current.kind !== 'video' || !s.local) return;
-    const facing = current.facing === 'user' ? 'environment' : 'user';
-    try {
-      const fresh = await navigator.mediaDevices
-        .getUserMedia({ video: { facingMode: { exact: facing }, width: { ideal: 1280 }, height: { ideal: 720 } } })
-        .catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }));
-      const track = fresh.getVideoTracks()[0];
-      if (!track) return;
-      track.enabled = !current.cameraOff;
-      const sender = s.pc?.getSenders().find((item) => item.track?.kind === 'video');
-      await sender?.replaceTrack(track);
-      s.local.getVideoTracks().forEach((old) => {
-        old.stop();
-        s.local!.removeTrack(old);
-      });
-      s.local.addTrack(track);
-      setLocalStream(new MediaStream(s.local.getTracks()));
-      update({ facing });
-    } catch {
-      update({ notice: 'Couldn’t switch the camera.' });
+    if (!current || current.kind !== 'video' || !s.local || switching.current) return;
+    switching.current = true;
+    const want = current.facing === 'user' ? 'environment' : 'user';
+    const size = { width: { ideal: 1280 }, height: { ideal: 720 } };
+    const old = s.local.getVideoTracks()[0] ?? null;
+    const oldDevice = old?.getSettings().deviceId;
+    const sender = s.pc?.getSenders().find((item) => item.track?.kind === 'video');
+    // Most phones can't open the second camera while the first is still on, so stop it first.
+    if (old) {
+      old.stop();
+      s.local.removeTrack(old);
     }
+    const open = async (video: MediaTrackConstraints) => (await navigator.mediaDevices.getUserMedia({ video })).getVideoTracks()[0] ?? null;
+    let track: MediaStreamTrack | null = null;
+    try {
+      track = await open({ facingMode: { exact: want }, ...size });
+    } catch {
+      // No "front/back" info (e.g. a laptop with two webcams): go to the next camera instead.
+      try {
+        const cams = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput' && device.deviceId);
+        const next = cams.length > 1 ? cams[(cams.findIndex((cam) => cam.deviceId === oldDevice) + 1) % cams.length] : null;
+        if (next && next.deviceId !== oldDevice) track = await open({ deviceId: { exact: next.deviceId }, ...size });
+      } catch {
+        track = null;
+      }
+    }
+    let switched = Boolean(track);
+    if (!track) {
+      // Couldn't switch: turn the camera we had back on.
+      track = await open(oldDevice ? { deviceId: { exact: oldDevice }, ...size } : { facingMode: current.facing, ...size }).catch(() => null);
+      switched = false;
+    }
+    switching.current = false;
+    if (s.finished) {
+      track?.stop();
+      return;
+    }
+    if (!track) {
+      update({ notice: 'Your camera stopped. Turn it off and on again.' });
+      return;
+    }
+    track.enabled = !activeRef.current?.cameraOff;
+    await sender?.replaceTrack(track).catch(() => undefined);
+    s.local.addTrack(track);
+    setLocalStream(new MediaStream(s.local.getTracks()));
+    const facingNow = track.getSettings().facingMode;
+    const facing = facingNow === 'environment' || facingNow === 'user' ? facingNow : switched ? want : current.facing;
+    update(switched ? { facing } : { facing, notice: 'Couldn’t switch the camera.' });
   }, [update]);
 
   // ------------------------------------------------------------------ closing the "ended" screen
@@ -539,6 +589,51 @@ export function CallProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [notice, update]);
 
+  // ------------------------------------------------------------------ opened from a notification
+
+  const [fromAddress] = useState(callFromAddress);
+  const pending = useRef<{ id: string; answer: boolean } | null>(fromAddress);
+
+  const checkPending = useCallback(async () => {
+    const want = pending.current;
+    if (!want || !me) return;
+    const { data } = await supabase.from('calls').select('*').eq('id', want.id).maybeSingle();
+    const row = data as CallRow | null;
+    if (row && row.status === 'ringing' && row.callee_id === me) {
+      void handlers.current.onIncoming(row);
+    } else if (pending.current === want) {
+      pending.current = null;
+      if (want.answer) toast(row?.status === 'accepted' ? 'This call was answered on another device.' : 'That call has ended.');
+    }
+  }, [me, toast]);
+
+  // Answer once the ringing screen for that call is up.
+  useEffect(() => {
+    const want = pending.current;
+    if (!want || active?.phase !== 'incoming' || active.callId !== want.id) return;
+    pending.current = null;
+    if (want.answer) void accept();
+  }, [active?.phase, active?.callId, accept]);
+
+  // Realfeed already open: the service worker passes the tap on the notification.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const message = event.data as { type?: string; action?: string; callId?: string } | null;
+      if (message?.type !== 'realfeed-call' || !message.callId || !UUID.test(message.callId)) return;
+      const answer = message.action === 'answer';
+      const current = activeRef.current;
+      if (current?.callId === message.callId && current.phase === 'incoming') {
+        if (answer) void accept();
+        return;
+      }
+      pending.current = { id: message.callId, answer };
+      void checkPending();
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [accept, checkPending]);
+
   // ------------------------------------------------------------------ realtime
 
   const handlers = useRef({ onIncoming, onCallUpdate, handleSignal });
@@ -555,6 +650,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       )
       .subscribe((state) => {
         if (state !== 'SUBSCRIBED') return;
+        void checkPending();
         // A call that started ringing just before this page opened.
         void supabase
           .from('calls')
@@ -572,7 +668,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [me]);
+  }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Hang up if the page is closed mid-call; flash the tab title while it rings.
   useEffect(() => {

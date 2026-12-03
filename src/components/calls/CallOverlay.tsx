@@ -1,19 +1,58 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCalls } from '../../context/CallContext';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import { UserName } from '../ui/UserName';
 
-/** Attaches a camera / microphone stream to whichever <video>/<audio> element is on screen. */
-function useStream(stream: MediaStream | null) {
-  return useCallback(
+type Size = { w: number; h: number };
+
+/**
+ * Attaches a camera / microphone stream to whichever <video>/<audio> element is on screen, and
+ * reports the picture's real shape (portrait phone, landscape laptop) as it changes.
+ */
+function useStream(stream: MediaStream | null, onSoundBlocked?: () => void) {
+  const [size, setSize] = useState<Size | null>(null);
+  const detach = useRef<(() => void) | null>(null);
+  const ref = useCallback(
     (el: HTMLMediaElement | null) => {
+      detach.current?.();
+      detach.current = null;
       if (!el) return;
       if (el.srcObject !== stream) el.srcObject = stream;
-      if (stream) void el.play().catch(() => undefined);
+      if (stream)
+        void el.play().catch((error: { name?: string }) => {
+          if (error?.name === 'NotAllowedError' && !el.muted) onSoundBlocked?.();
+        });
+      if (el instanceof HTMLVideoElement) {
+        const read = () => {
+          const w = el.videoWidth;
+          const h = el.videoHeight;
+          if (w && h) setSize((old) => (old && old.w === w && old.h === h ? old : { w, h }));
+        };
+        el.addEventListener('resize', read);
+        el.addEventListener('loadedmetadata', read);
+        read();
+        detach.current = () => {
+          el.removeEventListener('resize', read);
+          el.removeEventListener('loadedmetadata', read);
+        };
+      }
     },
-    [stream],
+    [stream, onSoundBlocked],
   );
+  return [ref, size] as const;
+}
+
+function useViewport(on: boolean) {
+  const [size, setSize] = useState<Size>(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    if (!on) return;
+    const read = () => setSize({ w: window.innerWidth, h: window.innerHeight });
+    read();
+    window.addEventListener('resize', read);
+    return () => window.removeEventListener('resize', read);
+  }, [on]);
+  return size;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -64,9 +103,23 @@ function RoundButton({ label, icon, onClick, tone = 'glass', pressed, size = 'md
 export function CallOverlay() {
   const { active, localStream, remoteStream, accept, decline, hangup, dismiss, retry, toggleMute, toggleCamera, switchCamera } = useCalls();
   const [now, setNow] = useState(Date.now());
-  const local = useStream(localStream);
-  const remoteVideo = useStream(active?.kind === 'video' ? remoteStream : null);
-  const remoteAudio = useStream(active?.kind === 'voice' ? remoteStream : null);
+  const [soundBlocked, setSoundBlocked] = useState(false);
+  const onSoundBlocked = useCallback(() => setSoundBlocked(true), []);
+  const [local, localSize] = useStream(localStream);
+  const [remoteVideo, remoteSize] = useStream(active?.kind === 'video' ? remoteStream : null, onSoundBlocked);
+  const [remoteAudio] = useStream(active?.kind === 'voice' ? remoteStream : null, onSoundBlocked);
+  const screen = useViewport(Boolean(active));
+
+  useEffect(() => {
+    if (!active) setSoundBlocked(false);
+  }, [active]);
+
+  const turnOnSound = () => {
+    document.querySelectorAll<HTMLMediaElement>('[data-call-phase] video, [data-call-phase] audio').forEach((el) => {
+      if (!el.muted) void el.play().catch(() => undefined);
+    });
+    setSoundBlocked(false);
+  };
 
   useEffect(() => {
     if (active?.phase !== 'connected') return;
@@ -100,6 +153,14 @@ export function CallOverlay() {
   const showLocalFull = video && Boolean(localStream) && !showRemoteVideo && phase !== 'incoming' && phase !== 'ended' && !active.cameraOff;
   const showLocalPip = video && Boolean(localStream) && showRemoteVideo;
   const mirror = active.facing === 'user';
+  // Same shape as the screen (phone ↔ phone): fill it. Different shape (laptop's wide picture on a
+  // phone, a phone's tall picture on a laptop): show the whole picture with dark bars, nothing cut off.
+  const remoteWide = remoteSize ? remoteSize.w >= remoteSize.h : null;
+  const screenWide = screen.w >= screen.h;
+  const remoteFit = remoteWide === null || remoteWide === screenWide ? 'object-cover' : 'object-contain';
+  // Your own small picture takes the shape of your camera (wide on a laptop, tall on a phone).
+  const localWide = localSize ? localSize.w > localSize.h * 1.05 : false;
+  const pipStyle = localSize ? { aspectRatio: `${localSize.w} / ${localSize.h}` } : undefined;
 
   const status =
     phase === 'incoming'
@@ -125,7 +186,16 @@ export function CallOverlay() {
       className="fixed inset-0 z-[90] flex flex-col overflow-hidden bg-[#0B0F14] text-white"
     >
       {/* Remote video (or a soft backdrop) */}
-      {video && <video ref={remoteVideo} autoPlay playsInline aria-label={`${name}’s video`} className={`absolute inset-0 h-full w-full bg-black object-cover ${showRemoteVideo ? '' : 'hidden'}`} />}
+      {video && (
+        <video
+          ref={remoteVideo}
+          autoPlay
+          playsInline
+          aria-label={`${name}’s video`}
+          data-fit={remoteFit === 'object-cover' ? 'fill' : 'fit'}
+          className={`absolute inset-0 h-full w-full bg-black ${remoteFit} ${showRemoteVideo ? '' : 'hidden'}`}
+        />
+      )}
       {!video && <audio ref={remoteAudio} autoPlay aria-hidden="true" />}
       {showLocalFull && (
         <video ref={local} autoPlay playsInline muted aria-label="Your camera" className={`absolute inset-0 h-full w-full object-cover opacity-60 ${mirror ? '-scale-x-100' : ''}`} />
@@ -159,11 +229,22 @@ export function CallOverlay() {
           </p>
         )}
         {active.notice && <p className="rounded-full bg-black/50 px-3 py-1 font-body text-[13px] text-white">{active.notice}</p>}
+        {soundBlocked && (phase === 'connected' || phase === 'reconnecting') && (
+          <button type="button" onClick={turnOnSound} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 font-label text-[14px] font-semibold text-[#0B0F14]">
+            <Icon name="volume_up" className="text-[18px]" /> Tap to turn on sound
+          </button>
+        )}
       </div>
 
       {/* Your camera (small, while connected) */}
       {showLocalPip && (
-        <div className="absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] z-20 h-[148px] w-[100px] overflow-hidden rounded-2xl border border-white/20 bg-black shadow-lg sm:h-[180px] sm:w-[128px]">
+        <div
+          data-pip={localWide ? 'wide' : 'tall'}
+          style={pipStyle}
+          className={`absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] z-20 overflow-hidden rounded-2xl border border-white/20 bg-black shadow-lg ${
+            localWide ? 'w-[150px] sm:w-[220px]' : 'w-[100px] sm:w-[128px]'
+          } ${pipStyle ? '' : 'h-[148px] sm:h-[180px]'}`}
+        >
           {active.cameraOff ? (
             <span className="flex h-full w-full items-center justify-center text-[24px] text-white/70">
               <Icon name="videocam_off" />

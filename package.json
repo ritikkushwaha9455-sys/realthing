@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build && node scripts/postbuild.mjs",
     "preview": "vite preview",
     "setup:supabase": "node scripts/setup-supabase.mjs",
+    "setup:push": "node scripts/setup-push.mjs",
     "deploy": "node scripts/deploy-github.mjs",
     "check:dns": "node scripts/check-dns.mjs",
     "images": "node scripts/fetch-brand-images.mjs"

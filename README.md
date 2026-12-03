@@ -424,7 +424,20 @@ One-to-one calls from any chat (📞 voice, 🎥 video in the chat header, or **
 - **If a call can't start:** the call screen says why (calling not set up, microphone/camera blocked, no internet, they're busy) with **Close** and **Try again**.
 - **Stuck calls:** both phones send a small "still here" ping every 20 s; a call nobody pings for 60 s (a phone died or the page was closed) is closed, so nobody stays "already in a call".
 - **Networks:** free public STUN servers are used. Some strict mobile networks need a TURN relay; set `VITE_TURN_URLS`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTIAL` (a TURN provider gives these) if calls stay on "Connecting…".
-- **Not yet:** ringing when Realfeed is closed (needs push notifications), group calls, screen sharing.
+- **Video shape:** a laptop's wide picture on a phone (or a phone's tall picture on a laptop) is shown whole, with dark bars, so faces are never cut off; same-shape pictures fill the screen. Your own small picture takes your camera's shape.
+- **Flip camera:** the current camera is switched off before the other one opens (most phones can't run both); laptops with two webcams switch between them.
+- **Not yet:** group calls, screen sharing.
+
+## Phone notifications (calls & messages)
+
+Calls ring and new messages show even when Realfeed is closed or the phone is locked (Web Push).
+- **Ringing call:** a notification with the caller's name and photo, **Answer** and **Decline** buttons, vibration, and it stays until handled. Answer opens Realfeed and connects; Decline ends the call without opening the app. If the caller hangs up first it turns into "Missed call".
+- **Messages:** one notification per chat (newest text + "3 new messages"); muted chats and blocked people never notify. Nothing shows while Realfeed is open on the screen (the app shows it itself).
+- **Turn on:** Settings → *Calls & messages on this device* → **Turn on notifications** (or the "Don't miss calls" card in Messages). Per device; logging out turns it off on that device.
+- **iPhone / iPad:** works only in the installed app (Home Screen), iOS 16.4 or newer.
+- **Limits of a web app:** Android and iOS don't let websites take over the whole lock screen like WhatsApp; the call shows as a high-priority notification instead. A full-screen ringing call needs a native app.
+- **Privacy:** only each device's push address is stored (`push_subscriptions`). The message text travels inside the notification, encrypted for that one device (RFC 8291); the push services can't read it. The service worker shows notifications and stores nothing.
+- **Set up (once):** `npm run setup:push` (logs in to Supabase, makes the keys, saves them as Supabase secrets, deploys `supabase/functions/push`), then run `supabase/upgrade-push.sql` in the SQL Editor. Undo: `rollback-push.sql`.
 
 ## Install as an app (PWA)
 

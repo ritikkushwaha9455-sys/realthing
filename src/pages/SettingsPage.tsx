@@ -4,6 +4,7 @@ import { FormAlert } from '../components/auth/FormAlert';
 import { AppearanceCard } from '../components/settings/AppearanceCard';
 import { InstallAppCard } from '../components/settings/InstallAppCard';
 import { MessagesPrivacyCard } from '../components/settings/MessagesPrivacyCard';
+import { PushCard } from '../components/settings/PushCard';
 import { VerificationCard } from '../components/settings/VerificationCard';
 import { Avatar } from '../components/ui/Avatar';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -290,6 +291,8 @@ export function SettingsPage() {
           />
         </div>
       </section>
+
+      <PushCard />
 
       <MessagesPrivacyCard />
 

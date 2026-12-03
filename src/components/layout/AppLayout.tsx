@@ -7,6 +7,7 @@ import { NotificationsProvider } from '../../context/NotificationsContext';
 import { AppHeader } from './AppHeader';
 import { PageLoading } from '../ui/PageLoading';
 import { MobileTabBar } from './MobileTabBar';
+import { PushBridge } from './PushBridge';
 import { SiteFooter } from './SiteFooter';
 import { Sidebar } from './Sidebar';
 
@@ -42,6 +43,7 @@ export function AppLayout() {
           <SiteFooter />
         </div>
         <MobileTabBar />
+        <PushBridge />
       </ComposerProvider>
       </CallProvider>
       </MessagesProvider>

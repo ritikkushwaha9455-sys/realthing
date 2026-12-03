@@ -1,4 +1,5 @@
 import type { Session, User } from '@supabase/supabase-js';
+import { disablePush } from '../lib/push';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { fetchIsAdmin } from '../services/moderation';
@@ -87,6 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId, loadProfile]);
 
   const signOut = useCallback(async () => {
+    // This device stops getting the notifications of the person logging out.
+    await Promise.race([disablePush().catch(() => undefined), new Promise((resolve) => window.setTimeout(resolve, 3000))]);
     const { error } = await supabase.auth.signOut();
     if (error) console.error('Sign-out failed', error);
     setSession(null);

@@ -1,4 +1,5 @@
 import { errorMessage } from '../lib/errors';
+import { notifyPush } from '../lib/push';
 import { UPLOAD_RULES, fileProblem } from '../lib/media';
 import { R2_UPLOADS, r2Upload } from '../lib/r2';
 import { removePaths, signPaths } from '../lib/storage';
@@ -131,6 +132,7 @@ export async function sendMessage(conversationId: string, clientId: string, body
     p_reply_to: replyToId,
   });
   if (error) throw error;
+  notifyPush('message', (data as MessageRow).id); // the other person's phone, if Realfeed is closed there
   const [message] = await signChatImages([data as MessageRow]);
   return message;
 }

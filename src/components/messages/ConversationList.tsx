@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PushPrompt } from './PushPrompt';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useMessages } from '../../context/MessagesContext';
@@ -39,6 +40,7 @@ export function ConversationList({ activeId, onNewMessage }: { activeId: string 
           className="input rounded-full bg-surface-secondary py-2 pl-10 focus:bg-surface"
         />
       </div>
+      <PushPrompt />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {status === 'loading' && <p className="px-md py-lg text-center font-body text-body-md text-on-surface-variant">Loading…</p>}
