@@ -31,6 +31,8 @@ const ROUTES = [
   { path: 'admin/stories', title: 'Admin · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },
   { path: 'admin/comments', title: 'Admin · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },
   { path: 'admin/messages', title: 'Admin · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },
+  { path: 'admin/notifications', title: 'Admin · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },
+  { path: 'admin/follows', title: 'Admin · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },
   { path: 'admin/usage', title: 'Admin · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },
   { path: 'admin/reports', title: 'Admin · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },
   { path: 'admin/verification', title: 'Admin · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },

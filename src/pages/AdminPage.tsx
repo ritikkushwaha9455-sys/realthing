@@ -3,6 +3,8 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { AdminShell, ADMIN_TITLES, type AdminSection } from '../components/admin/AdminShell';
 import { AnalyticsPanel } from '../components/admin/AnalyticsPanel';
 import { ContentPanel } from '../components/admin/ContentPanel';
+import { FollowsPanel } from '../components/admin/FollowsPanel';
+import { NotificationsAdminPanel } from '../components/admin/NotificationsAdminPanel';
 import { MessagesPanel } from '../components/admin/MessagesPanel';
 import { ModerationPanel } from '../components/admin/ModerationPanel';
 import { OverviewPanel } from '../components/admin/OverviewPanel';
@@ -109,6 +111,12 @@ function AdminDashboard({ section }: { section: AdminSection }) {
       break;
     case 'messages':
       panel = <MessagesPanel analytics={analytics} />;
+      break;
+    case 'notifications':
+      panel = <NotificationsAdminPanel refreshKey={refreshKey} />;
+      break;
+    case 'follows':
+      panel = <FollowsPanel refreshKey={refreshKey} />;
       break;
     case 'usage':
       panel = <UsagePanel refreshKey={refreshKey} />;

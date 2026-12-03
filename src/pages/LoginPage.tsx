@@ -4,7 +4,8 @@ import { EmailField } from '../components/auth/EmailField';
 import { FormAlert } from '../components/auth/FormAlert';
 import { GoogleButton } from '../components/auth/GoogleButton';
 import { PasswordField } from '../components/auth/PasswordField';
-import { AuthHeading, AuthLayout } from '../components/layout/AuthLayout';
+import { AuthLayout } from '../components/layout/AuthLayout';
+import { LogoMark } from '../components/ui/LogoMark';
 import { Icon } from '../components/ui/Icon';
 import { useAuth } from '../context/AuthContext';
 import { usePageMeta } from '../hooks/usePageMeta';
@@ -54,12 +55,11 @@ export function LoginPage() {
 
   return (
     <AuthLayout headerHint="New around here?" headerLink={{ to: '/signup', label: 'Join realfeed' }}>
-      <AuthHeading icon="eco" title="Welcome back." subtitle="A familiar place. A fresh perspective. Let’s get you in.">
-        <Link to="/" className="link-accent inline-flex w-fit items-center gap-1 text-label-lg">
-          Take a look around the feed
-          <Icon name="arrow_forward" className="text-[16px]" />
-        </Link>
-      </AuthHeading>
+      <div className="flex flex-col items-center gap-xs text-center">
+        <LogoMark className="h-9 w-10 text-on-surface" />
+        <h1 className="mt-xs font-headline text-headline-lg-mobile text-on-surface md:text-headline-lg">Log in</h1>
+        <p className="font-body text-body-md text-on-surface-variant">Welcome back to realfeed.</p>
+      </div>
 
       <FormAlert message={error} />
 
@@ -97,12 +97,18 @@ export function LoginPage() {
         <GoogleButton next={next} onError={setError} />
       </form>
 
-      <p className="text-center font-body text-body-sm text-on-surface-variant">
-        Not on realfeed yet?{' '}
-        <Link to={`/signup${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`} className="link-accent">
-          Create an account
+      <div className="flex flex-col items-center gap-sm border-t border-outline-variant pt-md text-center font-body text-body-sm text-on-surface-variant">
+        <p>
+          Don’t have an account?{' '}
+          <Link to={`/signup${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`} className="link-accent">
+            Sign up
+          </Link>
+        </p>
+        <Link to="/" className="inline-flex items-center gap-1 hover:underline">
+          Just looking? Browse the feed
+          <Icon name="arrow_forward" className="text-[14px]" />
         </Link>
-      </p>
+      </div>
     </AuthLayout>
   );
 }

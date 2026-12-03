@@ -5,6 +5,7 @@ import { CallProvider } from '../../context/CallContext';
 import { MessagesProvider } from '../../context/MessagesContext';
 import { NotificationsProvider } from '../../context/NotificationsContext';
 import { AppHeader } from './AppHeader';
+import { GuestLoginPrompt } from './GuestLoginPrompt';
 import { PageLoading } from '../ui/PageLoading';
 import { MobileTabBar } from './MobileTabBar';
 import { PushBridge } from './PushBridge';
@@ -44,6 +45,7 @@ export function AppLayout() {
         </div>
         <MobileTabBar />
         <PushBridge />
+        <GuestLoginPrompt />
       </ComposerProvider>
       </CallProvider>
       </MessagesProvider>

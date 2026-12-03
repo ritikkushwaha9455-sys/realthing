@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { BRAND_IMAGES } from '../../content/brand';
+import { useSitePhotos } from '../../hooks/useSitePhotos';
 import { BrandLink } from '../ui/BrandLink';
 import { Icon } from '../ui/Icon';
-import { SafeImage } from '../ui/SafeImage';
 
 interface AuthLayoutProps {
   /** The small hint + pill link in the top-right of the header. */
@@ -33,14 +32,10 @@ export function AuthLayout({ headerHint, headerLink, children }: AuthLayoutProps
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-xl px-md py-xl lg:grid-cols-12 lg:px-xl">
+      <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-md px-md py-md sm:py-xl lg:grid-cols-12 lg:gap-xl lg:px-xl">
         <BrandPanel />
-        <section className="card order-1 mx-auto flex w-full max-w-md flex-col gap-lg p-lg md:p-xl lg:order-2 lg:col-span-6">
+        <section className="card order-2 mx-auto flex w-full max-w-md flex-col gap-lg p-lg md:p-xl lg:order-2 lg:col-span-6">
           {children}
-          <div className="flex items-center justify-center gap-xs border-t border-outline-variant pt-md text-on-surface-variant">
-            <Icon name="verified_user" className="text-[16px]" />
-            <span className="font-body text-body-sm">A little less scrolling. A little more living.</span>
-          </div>
         </section>
       </main>
 
@@ -54,49 +49,47 @@ export function AuthLayout({ headerHint, headerLink, children }: AuthLayoutProps
   );
 }
 
-/** Pink editorial card with the tilted polaroids. Shown below the form on phones. */
+const FALLBACK_TILES = [
+  { icon: 'photo_library', label: 'camera-roll moments', tone: 'from-[#ffb3c7] to-[#ff6f91]' },
+  { icon: 'movie', label: 'reels, unfiltered', tone: 'from-[#c3b5ff] to-[#7b61ff]' },
+  { icon: 'music_note', label: 'songs on repeat', tone: 'from-[#b8f2c9] to-[#3fbf7f]' },
+  { icon: 'favorite', label: 'your people', tone: 'from-[#ffe0a3] to-[#ff9f43]' },
+];
+const TILT = ['lg:-rotate-3', 'lg:rotate-2', 'lg:rotate-3', 'lg:-rotate-2'];
+
+/** Photo collage from real Realfeed posts (colour tiles until they load): a small strip above the form on phones, a big panel beside it on computers. */
 function BrandPanel() {
+  const photos = useSitePhotos(4);
   return (
     <section
-      aria-label="Realfeed brand story"
-      className="order-2 flex flex-col justify-between gap-xl rounded-xl bg-brand-pink p-lg text-on-brand-pink shadow-sm md:p-xl lg:order-1 lg:col-span-6"
+      aria-label="Moments on Realfeed"
+      className="order-1 mx-auto flex w-full max-w-md flex-col gap-lg rounded-3xl bg-brand-pink p-sm text-on-brand-pink shadow-sm lg:col-span-6 lg:max-w-none lg:p-xl"
     >
-      <div className="flex flex-col gap-md">
-        <p className="font-label text-label-md uppercase text-accent">Less perfect. More personal.</p>
-        <p className="text-balance font-display text-display-lg-mobile md:text-display-lg">
-          Life’s not a highlight <span className="text-accent">reel.</span> <span aria-hidden="true">*</span>
+      <div className="hidden flex-col gap-xs lg:flex">
+        <p className="text-balance font-display text-display-lg-mobile">
+          Real moments. <span className="text-accent">Real people.</span>
         </p>
-        <p className="max-w-sm text-pretty font-body text-body-md text-on-brand-pink-muted">
-          The messy, the spontaneous, the actually-you. There’s a place for all of it.
-        </p>
+        <p className="font-body text-body-md text-on-brand-pink-muted">See what everyone is sharing today.</p>
       </div>
 
-      <div className="relative grid grid-cols-2 items-center gap-md pb-md pt-sm">
-        <figure className="-rotate-3 rounded-md border border-outline-variant bg-surface p-2.5 pb-md shadow-md">
-          <SafeImage
-            src={BRAND_IMAGES.cafeTable.src}
-            fallbackSrc={BRAND_IMAGES.cafeTable.fallback}
-            alt="Outdoor café table in sunlight"
-            loading="lazy"
-            decoding="async"
-            className="h-36 w-full rounded-sm object-cover"
-          />
-          <figcaption className="mt-2 font-body text-label-sm text-on-surface">offline looks good on you.</figcaption>
-        </figure>
-        <figure className="rotate-2 rounded-md border border-outline-variant bg-surface p-2.5 pb-md shadow-md">
-          <SafeImage
-            src={BRAND_IMAGES.studioPortrait.src}
-            fallbackSrc={BRAND_IMAGES.studioPortrait.fallback}
-            alt="Candid studio portrait"
-            loading="lazy"
-            decoding="async"
-            className="h-36 w-full rounded-sm object-cover"
-          />
-          <figcaption className="mt-2 font-body text-label-sm text-on-surface">main character? just me.</figcaption>
-        </figure>
+      <div className="grid grid-cols-4 gap-xs lg:grid-cols-2 lg:gap-md">
+        {FALLBACK_TILES.map((tile, index) => {
+          const photo = photos[index];
+          return (
+            <figure key={tile.label} className={`${TILT[index]} overflow-hidden rounded-xl border-2 border-surface bg-surface shadow-md transition-transform hover:rotate-0 lg:rounded-2xl lg:border-4`}>
+              {photo ? (
+                <img src={photo.url} alt={`Photo by @${photo.handle}`} loading="lazy" decoding="async" className="aspect-square w-full object-cover lg:aspect-[4/5]" />
+              ) : (
+                <div className={`flex aspect-square w-full flex-col lg:aspect-[4/5] items-center justify-center gap-sm bg-gradient-to-br ${tile.tone} text-white`}>
+                  <Icon name={tile.icon} className="text-[22px] lg:text-[40px]" />
+                  <span className="hidden px-sm text-center font-label text-label-md lg:block">{tile.label}</span>
+                </div>
+              )}
+              {photo && <figcaption className="hidden truncate lg:block bg-surface px-sm py-1.5 font-body text-label-sm text-on-surface">@{photo.handle}</figcaption>}
+            </figure>
+          );
+        })}
       </div>
-
-      <p className="font-body text-body-sm text-accent">Your people are here. Come as you are. ↗</p>
     </section>
   );
 }

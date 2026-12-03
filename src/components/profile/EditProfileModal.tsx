@@ -36,6 +36,7 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
   const debouncedHandle = useDebouncedValue(handle, 400);
   const [name, setName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
+  const [isPrivate, setIsPrivate] = useState(profile.isPrivate);
   const [avatarUrl, setAvatarUrl] = useState(profile.avatarUrl);
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewing, setViewing] = useState(false);
@@ -50,6 +51,7 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
     setHandle(profile.handle);
     setHandleStatus(null);
     setBio(profile.bio);
+    setIsPrivate(profile.isPrivate);
     setAvatarUrl(profile.avatarUrl);
     setError(null);
     setMenuOpen(false);
@@ -155,10 +157,19 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
     setError(null);
     try {
       const newHandle = handleChanged ? await changeHandle(handle) : profile.handle;
-      const saved = await updateProfile(user.id, { displayName: name, bio });
+      const privacyChanged = isPrivate !== profile.isPrivate;
+      const saved = await updateProfile(user.id, { displayName: name, bio, ...(privacyChanged ? { isPrivate } : {}) });
       applySaved({ ...saved, handle: newHandle });
       onClose();
-      toast(handleChanged ? `Profile updated. You’re now @${newHandle}` : 'Profile updated');
+      toast(
+        handleChanged
+          ? `Profile updated. You’re now @${newHandle}`
+          : privacyChanged
+            ? isPrivate
+              ? 'Your account is now private'
+              : 'Your account is now public'
+            : 'Profile updated',
+      );
       if (handleChanged && location.pathname === `/u/${profile.handle}`) navigate(`/u/${newHandle}`, { replace: true });
     } catch (failure) {
       setError(errorMessage(failure, 'Your changes didn’t save. Try again.'));
@@ -305,6 +316,33 @@ export function EditProfileModal({ open, profile, onClose, onSaved }: EditProfil
             <textarea id={`${ids}-bio`} rows={3} value={bio} maxLength={160} disabled={busy} onChange={(e) => setBio(e.target.value)} className="input resize-y" />
             <p className="text-right font-body text-body-sm tabular-nums text-on-surface-variant">{bio.length}/160</p>
           </div>
+
+          <fieldset className="field">
+            <legend className="field-label">Account privacy</legend>
+            <div className="grid grid-cols-2 gap-sm">
+              {([
+                [false, 'public', 'Public', 'Anyone can see your posts and follow you.'],
+                [true, 'lock', 'Private', 'Only followers you approve can see your posts.'],
+              ] as const).map(([value, icon, label, hint]) => (
+                <label
+                  key={label}
+                  className={`flex cursor-pointer flex-col gap-1 rounded-lg border p-sm transition-colors ${
+                    isPrivate === value ? 'border-primary bg-surface-secondary' : 'border-outline-variant hover:bg-surface-secondary'
+                  }`}
+                >
+                  <span className="flex items-center gap-xs font-label text-label-lg text-on-surface">
+                    <input type="radio" name={`${ids}-privacy`} checked={isPrivate === value} disabled={busy} onChange={() => setIsPrivate(value)} className="text-primary focus:ring-primary" />
+                    <Icon name={icon} className="text-[16px]" />
+                    {label}
+                  </span>
+                  <span className="font-body text-body-sm text-on-surface-variant">{hint}</span>
+                </label>
+              ))}
+            </div>
+            {profile.isPrivate && !isPrivate && (
+              <p className="font-body text-body-sm text-on-surface-variant">Going public approves everyone who has asked to follow you.</p>
+            )}
+          </fieldset>
 
           <FormAlert message={error} />
 

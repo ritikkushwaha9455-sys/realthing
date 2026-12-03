@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { downloadCsv } from '../../lib/csv';
 import { errorMessage } from '../../lib/errors';
 import { formatCount, timeAgo } from '../../lib/format';
-import { ADMIN_PAGE_SIZE, exactTime, fetchAdminUsers, type AdminUser, type UserFilter, type UserOrder } from '../../services/admin';
+import { ADMIN_PAGE_SIZE, deleteAccountAsAdmin, exactTime, fetchAdminUsers, type AdminUser, type UserFilter, type UserOrder } from '../../services/admin';
 import { CATEGORY_LABELS, setVerified } from '../../services/verification';
 import type { VerifiedCategory } from '../../types/models';
 import { Avatar } from '../ui/Avatar';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 import { UserName } from '../ui/UserName';
@@ -61,6 +63,8 @@ function Pills({ user }: { user: AdminUser }) {
 
 export function UsersPanel({ refreshKey }: { refreshKey: number }) {
   const { toast } = useToast();
+  const { user: me } = useAuth();
+  const [deleting, setDeleting] = useState<AdminUser | null>(null);
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState(params.get('q') ?? '');
   const query = useDebouncedValue(search.trim(), 300);
@@ -104,6 +108,20 @@ export function UsersPanel({ refreshKey }: { refreshKey: number }) {
       toast(errorMessage(problem, 'That didn’t work. Try again.'));
     } finally {
       setBusy(false);
+    }
+  }
+
+  const canDelete = (user: AdminUser) => !user.isAdmin && user.id !== me?.id;
+
+  async function removeAccount() {
+    if (!deleting) return;
+    try {
+      await deleteAccountAsAdmin(deleting.id);
+      toast(`@${deleting.handle} deleted`);
+      setDeleting(null);
+      list.reload();
+    } catch (problem) {
+      toast(errorMessage(problem, 'The account could not be deleted. Try again.'));
     }
   }
 
@@ -189,6 +207,11 @@ export function UsersPanel({ refreshKey }: { refreshKey: number }) {
                       <p className="truncate font-body text-body-sm text-on-surface-variant">{user.displayName}{showEmails && user.email ? ` · ${user.email}` : ''}</p>
                     </div>
                     <button type="button" onClick={() => setTickFor(user)} className="pill-outline min-h-[36px] px-2.5 py-1.5 text-label-sm">{user.isVerified ? 'Remove tick' : 'Give tick'}</button>
+                    {canDelete(user) && (
+                      <button type="button" onClick={() => setDeleting(user)} aria-label={`Delete @${user.handle}`} className="pill-outline min-h-[36px] px-2.5 py-1.5 text-label-sm text-error">
+                        <Icon name="delete" className="text-[16px]" />
+                      </button>
+                    )}
                   </div>
                   <Pills user={user} />
                   <p className="font-body text-body-sm text-on-surface-variant">
@@ -241,6 +264,11 @@ export function UsersPanel({ refreshKey }: { refreshKey: number }) {
                           <button type="button" onClick={() => setTickFor(user)} className="pill-outline whitespace-nowrap min-h-[36px] px-2.5 py-1.5 text-label-sm">
                             {user.isVerified ? 'Remove tick' : 'Give tick'}
                           </button>
+                          {canDelete(user) && (
+                            <button type="button" onClick={() => setDeleting(user)} className="pill-outline whitespace-nowrap min-h-[36px] px-2.5 py-1.5 text-label-sm text-error">
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -267,9 +295,19 @@ export function UsersPanel({ refreshKey }: { refreshKey: number }) {
         )}
       </section>
       <p className="font-body text-body-sm text-on-surface-variant">
-        Exports never include email addresses or messages. Account suspension isn’t available yet — use{' '}
-        <Link to="/admin/reports" className="underline">Reports</Link> to remove posts.
+        Exports never include email addresses or messages. Deleting an account removes the person’s login, profile, posts, reels,
+        stories, comments, likes, follows, messages and notifications. Admin accounts can’t be deleted here.
       </p>
+
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        title={`Delete @${deleting?.handle ?? ''}?`}
+        message="Their account and everything they posted, liked, followed or sent will be removed for good. This can’t be undone."
+        confirmLabel="Delete account"
+        danger
+        onConfirm={removeAccount}
+        onClose={() => setDeleting(null)}
+      />
 
       <Modal open={Boolean(tickFor)} onClose={() => !busy && setTickFor(null)} title={tickFor?.isVerified ? 'Remove blue tick?' : 'Give a blue tick?'} size="md">
         {tickFor && (

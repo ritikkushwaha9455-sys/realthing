@@ -7,7 +7,7 @@ import { Icon } from '../ui/Icon';
 
 export type AdminSection =
   | 'overview' | 'analytics' | 'users' | 'posts' | 'reels' | 'stories' | 'comments'
-  | 'messages' | 'usage' | 'reports' | 'verification' | 'settings';
+  | 'messages' | 'notifications' | 'follows' | 'usage' | 'reports' | 'verification' | 'settings';
 
 interface NavItem {
   id: AdminSection;
@@ -24,10 +24,17 @@ export const ADMIN_NAV: { group: string | null; items: NavItem[] }[] = [
       { id: 'reels', label: 'Reels', icon: 'movie' },
       { id: 'stories', label: 'Stories', icon: 'stories' },
       { id: 'comments', label: 'Comments', icon: 'chat_bubble_outline' },
+      { id: 'notifications', label: 'Notifications', icon: 'notifications' },
       { id: 'messages', label: 'Messages overview', icon: 'messages' },
     ],
   },
-  { group: 'People', items: [{ id: 'users', label: 'Users', icon: 'group' }] },
+  {
+    group: 'People',
+    items: [
+      { id: 'users', label: 'Users', icon: 'group' },
+      { id: 'follows', label: 'Follows', icon: 'person_add' },
+    ],
+  },
   {
     group: 'Moderation',
     items: [

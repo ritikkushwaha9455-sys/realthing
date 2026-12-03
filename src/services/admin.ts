@@ -688,3 +688,111 @@ export function supabaseProjectRef(): string | null {
   const match = url?.match(/^https:\/\/([a-z0-9]{20})\.supabase\.co/i);
   return match ? match[1] : null;
 }
+
+// ---------------------------------------------------------------------------
+// Delete anything: accounts, follows and notifications (supabase/upgrade-admin-delete.sql).
+// ---------------------------------------------------------------------------
+export const DELETE_SETUP_FILE = 'supabase/upgrade-admin-delete.sql';
+
+function deleteSetupError(error: unknown): never {
+  const e = (error ?? {}) as { code?: string; message?: string };
+  if (e.code === 'PGRST202' || /could not find the function/i.test(e.message ?? '')) {
+    throw new Error(`Run ${DELETE_SETUP_FILE} in the Supabase SQL Editor first, then try again.`);
+  }
+  throw error;
+}
+
+/** Deletes the person's post files first (best effort), then the account and everything linked to it. */
+export async function deleteAccountAsAdmin(userId: string) {
+  const { data: files } = await supabase.from('posts').select('media_path, audio_path, poster_path').eq('author_id', userId).limit(1000);
+  const { error } = await supabase.rpc('admin_delete_account', { p_user: userId });
+  if (error) deleteSetupError(error);
+  const paths = ((files ?? []) as { media_path: string | null; audio_path: string | null; poster_path: string | null }[]).flatMap((row) => [
+    row.media_path,
+    row.audio_path,
+    row.poster_path,
+  ]);
+  if (paths.some(Boolean)) await removePaths('post-media', paths).catch(() => undefined);
+}
+
+export interface AdminPerson {
+  id?: string;
+  handle: string;
+  displayName: string;
+  avatarUrl: string | null;
+  isVerified: boolean;
+}
+
+export interface AdminFollow {
+  follower: AdminPerson & { id: string };
+  following: AdminPerson & { id: string };
+  status: 'pending' | 'accepted';
+  createdAt: string;
+}
+
+export async function fetchAdminFollows({ search, limit = ADMIN_PAGE_SIZE, offset = 0 }: { search: string; limit?: number; offset?: number }) {
+  const { data, error } = await supabase.rpc('admin_follows', { p_search: search || null, p_limit: limit, p_offset: offset });
+  if (error) deleteSetupError(error);
+  const rows = (data ?? []) as {
+    follower_id: string; follower_handle: string; follower_name: string; follower_avatar: string | null; follower_verified: boolean;
+    following_id: string; following_handle: string; following_name: string; following_avatar: string | null; following_verified: boolean;
+    status: 'pending' | 'accepted'; created_at: string; total_count: number;
+  }[];
+  return {
+    total: num(rows[0]?.total_count),
+    follows: rows.map(
+      (row): AdminFollow => ({
+        follower: { id: row.follower_id, handle: row.follower_handle, displayName: row.follower_name, avatarUrl: row.follower_avatar, isVerified: row.follower_verified },
+        following: { id: row.following_id, handle: row.following_handle, displayName: row.following_name, avatarUrl: row.following_avatar, isVerified: row.following_verified },
+        status: row.status,
+        createdAt: row.created_at,
+      }),
+    ),
+  };
+}
+
+export async function deleteFollowAsAdmin(follow: AdminFollow) {
+  const { error } = await supabase.rpc('admin_delete_follow', { p_follower: follow.follower.id, p_following: follow.following.id });
+  if (error) deleteSetupError(error);
+}
+
+export interface AdminNotification {
+  id: string;
+  kind: string;
+  excerpt: string | null;
+  postId: string | null;
+  isRead: boolean;
+  createdAt: string;
+  recipient: AdminPerson;
+  actor: AdminPerson;
+}
+
+export async function fetchAdminNotifications({ search, limit = ADMIN_PAGE_SIZE, offset = 0 }: { search: string; limit?: number; offset?: number }) {
+  const { data, error } = await supabase.rpc('admin_notifications', { p_search: search || null, p_limit: limit, p_offset: offset });
+  if (error) deleteSetupError(error);
+  const rows = (data ?? []) as {
+    id: string; kind: string; excerpt: string | null; post_id: string | null; is_read: boolean; created_at: string;
+    recipient_handle: string; recipient_name: string; recipient_avatar: string | null; recipient_verified: boolean;
+    actor_handle: string; actor_name: string; actor_avatar: string | null; actor_verified: boolean; total_count: number;
+  }[];
+  return {
+    total: num(rows[0]?.total_count),
+    notifications: rows.map(
+      (row): AdminNotification => ({
+        id: row.id,
+        kind: row.kind,
+        excerpt: row.excerpt,
+        postId: row.post_id,
+        isRead: row.is_read,
+        createdAt: row.created_at,
+        recipient: { handle: row.recipient_handle, displayName: row.recipient_name, avatarUrl: row.recipient_avatar, isVerified: row.recipient_verified },
+        actor: { handle: row.actor_handle, displayName: row.actor_name, avatarUrl: row.actor_avatar, isVerified: row.actor_verified },
+      }),
+    ),
+  };
+}
+
+export async function deleteNotificationAsAdmin(id: string) {
+  const { error } = await supabase.rpc('admin_delete_notification', { p_id: id });
+  if (error) deleteSetupError(error);
+}
