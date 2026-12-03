@@ -420,7 +420,9 @@ One-to-one calls from any chat (📞 voice, 🎥 video in the chat header, or **
 - **Who can call:** the two people in an existing chat, unless one blocked the other (same rules as messages). One call at a time; a busy person can't be called; at most 6 calls a minute.
 - **Ringing:** the other person's Realfeed must be open (any page, tab or installed app). Unanswered calls stop after 45 seconds and become "Missed". Closing the tab ends the call for both.
 - **In the call:** mute, camera on/off, flip camera (phones with two cameras), timer, "Muted" / "Camera off" shown to the other person, "Reconnecting…" on a bad network.
-- **Set up:** run `supabase/upgrade-calls.sql` once (undo: `rollback-calls.sql`), then deploy.
+- **Set up:** run `supabase/upgrade-calls.sql` (undo: `rollback-calls.sql`), then deploy. Run it again after updating the app; it's safe to re-run.
+- **If a call can't start:** the call screen says why (calling not set up, microphone/camera blocked, no internet, they're busy) with **Close** and **Try again**.
+- **Stuck calls:** both phones send a small "still here" ping every 20 s; a call nobody pings for 60 s (a phone died or the page was closed) is closed, so nobody stays "already in a call".
 - **Networks:** free public STUN servers are used. Some strict mobile networks need a TURN relay; set `VITE_TURN_URLS`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTIAL` (a TURN provider gives these) if calls stay on "Connecting…".
 - **Not yet:** ringing when Realfeed is closed (needs push notifications), group calls, screen sharing.
 

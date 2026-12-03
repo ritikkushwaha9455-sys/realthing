@@ -6,8 +6,8 @@
 -- and keeps a small record of each call. Nothing is recorded or stored from the call itself.
 --
 -- Adds: calls, call_signals, messages.call (the "Missed voice call" / "Video call · 2:31" line
--- in the chat) and the functions start_call, answer_call, decline_call, end_call, send_call_signal.
--- Safe to run more than once. Undo: supabase/rollback-calls.sql
+-- in the chat) and the functions start_call, answer_call, decline_call, end_call, send_call_signal,
+-- ping_call. Safe to run more than once (run it again after updating the app). Undo: supabase/rollback-calls.sql
 -- =============================================================================
 
 do $$
@@ -36,6 +36,9 @@ create table if not exists public.calls (
   ended_by        uuid references public.profiles (id) on delete set null,
   constraint calls_two_people check (caller_id <> callee_id)
 );
+-- Last "still here" ping from either phone during a call. A call nobody pings for 60 s is closed,
+-- so a phone that crashed or lost power can't leave you stuck "already in a call".
+alter table public.calls add column if not exists alive_at timestamptz;
 create index if not exists calls_caller_status_idx on public.calls (caller_id, status);
 create index if not exists calls_callee_status_idx on public.calls (callee_id, status);
 create index if not exists calls_conversation_idx on public.calls (conversation_id, created_at desc);
@@ -110,7 +113,7 @@ end;
 $$;
 revoke all on function public.log_call_message(public.calls) from public, anon, authenticated;
 
--- Calls nobody answered within 45 s become "missed"; very long calls left open are closed.
+-- Calls nobody answered within 45 s become "missed"; answered calls with no ping for 60 s are closed.
 create or replace function public.expire_stale_calls()
 returns void
 language plpgsql
@@ -128,8 +131,8 @@ begin
     perform public.log_call_message(stale);
   end loop;
   for stale in
-    update public.calls set status = 'ended', ended_at = answered_at + interval '4 hours'
-     where status = 'accepted' and answered_at < now() - interval '4 hours'
+    update public.calls set status = 'ended', ended_at = coalesce(alive_at, answered_at)
+     where status = 'accepted' and coalesce(alive_at, answered_at, created_at) < now() - interval '60 seconds'
     returning *
   loop
     perform public.log_call_message(stale);
@@ -200,7 +203,7 @@ declare
   result public.calls;
 begin
   perform public.expire_stale_calls();
-  update public.calls set status = 'accepted', answered_at = now()
+  update public.calls set status = 'accepted', answered_at = now(), alive_at = now()
    where id = p_call and callee_id = me and status = 'ringing'
   returning * into result;
   if result.id is null then
@@ -289,10 +292,26 @@ begin
 end;
 $$;
 
+-- "Still here": both phones call this every 20 s while a call is answered.
+create or replace function public.ping_call(p_call uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := (select auth.uid());
+begin
+  update public.calls set alive_at = now()
+   where id = p_call and me in (caller_id, callee_id) and status = 'accepted';
+  return found;
+end;
+$$;
+
 revoke all on function public.start_call(uuid, text), public.answer_call(uuid), public.decline_call(uuid),
-  public.end_call(uuid, text), public.send_call_signal(uuid, text, jsonb) from public, anon;
+  public.end_call(uuid, text), public.send_call_signal(uuid, text, jsonb), public.ping_call(uuid) from public, anon;
 grant execute on function public.start_call(uuid, text), public.answer_call(uuid), public.decline_call(uuid),
-  public.end_call(uuid, text), public.send_call_signal(uuid, text, jsonb) to authenticated;
+  public.end_call(uuid, text), public.send_call_signal(uuid, text, jsonb), public.ping_call(uuid) to authenticated;
 
 -- Live updates for ringing / answering / hanging up and the setup notes.
 do $$
@@ -311,4 +330,5 @@ notify pgrst, 'reload schema';
 
 select 'Calls setup done' as status,
        to_regclass('public.calls') is not null as calls,
-       to_regprocedure('public.start_call(uuid,text)') is not null as start_call;
+       to_regprocedure('public.start_call(uuid,text)') is not null as start_call,
+       to_regprocedure('public.ping_call(uuid)') is not null as ping_call;

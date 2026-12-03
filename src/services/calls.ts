@@ -36,6 +36,7 @@ export const callsNotSetUp = (error: unknown) => {
 export function callErrorText(error: unknown, fallback = 'The call didn’t go through. Try again.') {
   if (callsNotSetUp(error)) return 'Calling isn’t set up yet. Run supabase/upgrade-calls.sql in Supabase.';
   const message = (error as { message?: string } | null)?.message;
+  if (message && /failed to fetch|networkerror|load failed/i.test(message)) return 'No internet connection. Check it and try again.';
   return message && message.length < 140 ? message : fallback;
 }
 
@@ -66,6 +67,13 @@ export async function endCall(callId: string, reason: 'hangup' | 'failed' | 'tim
 export async function sendSignal(callId: string, kind: CallSignalRow['kind'], payload: Record<string, unknown>) {
   const { error } = await supabase.rpc('send_call_signal', { p_call: callId, p_kind: kind, p_payload: payload });
   if (error) throw error;
+}
+
+/** "Still here" while a call is answered. False when the call is no longer live on the server. */
+export async function pingCall(callId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('ping_call', { p_call: callId });
+  if (error) throw error;
+  return data !== false;
 }
 
 /** Hang up even while the page is closing (the request keeps going after the tab is gone). */

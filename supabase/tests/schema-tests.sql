@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (428 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (437 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -929,7 +929,29 @@ select pg_temp.check('calls: too late to answer → comes back as missed', (sele
 select pg_temp.check('calls: unanswered call became missed + chat line', (select status = 'missed' from public.calls where id = :'c4') and exists (select 1 from public.messages where call ->> 'id' = :'c4' and body = 'Missed voice call'));
 select pg_temp.check('calls: the chat is bumped for the callee', (select last_message_at >= now() - interval '3 minutes' from public.conversations where id = :'jk'));
 
+-- an answered call nobody pings for a minute (phone died / page closed) is closed
+select pg_temp.act(:'J');
+select id as c5 from public.start_call(:'jk', 'voice') \gset
+select pg_temp.act(:'K');
+select pg_temp.check('calls: answering marks the call alive', (select alive_at is not null from public.answer_call(:'c5')));
+select pg_temp.check('calls: callee can ping', public.ping_call(:'c5'));
+select pg_temp.act(:'L');
+select pg_temp.check('calls: others cannot ping', not public.ping_call(:'c5'));
+select pg_temp.act(:'J');
+select pg_temp.check('calls: caller can ping', public.ping_call(:'c5'));
+select pg_temp.expect_error('calls: a live call still blocks a new one', $$select public.start_call('$$ || :'jk' || $$', 'voice')$$);
+reset role;
+update public.calls set answered_at = now() - interval '5 minutes', alive_at = now() - interval '2 minutes' where id = :'c5';
+set role authenticated;
+select pg_temp.act(:'J');
+select id as c6 from public.start_call(:'jk', 'video') \gset
+select pg_temp.check('calls: silent call was closed so a new call works', (select status = 'ended' from public.calls where id = :'c5') and (select status = 'ringing' from public.calls where id = :'c6'));
+select pg_temp.check('calls: closed call keeps its real length', (select body = 'Voice call · 3:00' from public.messages where call ->> 'id' = :'c5'));
+select pg_temp.check('calls: pinging an ended call does nothing', not public.ping_call(:'c5'));
+select pg_temp.check('calls: cancel the new call', (select status = 'missed' from public.end_call(:'c6')));
+
 -- blocked
+select pg_temp.act(:'K');
 insert into public.blocks (blocker_id, blocked_id) values (:'K', :'J');
 select pg_temp.act(:'J');
 select pg_temp.expect_error('calls: cannot call someone who blocked you', $$select public.start_call('$$ || :'jk' || $$', 'voice')$$);

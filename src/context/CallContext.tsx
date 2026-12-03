@@ -10,6 +10,7 @@ import {
   endCallOnUnload,
   fetchCaller,
   iceServers,
+  pingCall,
   sendSignal,
   startCall,
   type CallKind,
@@ -27,6 +28,7 @@ export type CallPhase = 'outgoing' | 'incoming' | 'connecting' | 'connected' | '
 
 export interface ActiveCall {
   callId: string | null;
+  conversationId: string | null;
   role: 'caller' | 'callee';
   kind: CallKind;
   peer: ProfileSummary | null;
@@ -39,6 +41,10 @@ export interface ActiveCall {
   canSwitchCamera: boolean;
   connectedAt: number | null;
   endedText: string | null;
+  /** Why the call couldn't start / connect. The "ended" screen then stays open with Close / Try again. */
+  problem: string | null;
+  /** A short note shown on the call screen (e.g. "Couldn’t switch the camera."). */
+  notice: string | null;
 }
 
 interface CallContextValue {
@@ -49,6 +55,8 @@ interface CallContextValue {
   accept: () => Promise<void>;
   decline: () => Promise<void>;
   hangup: () => void;
+  dismiss: () => void;
+  retry: () => void;
   toggleMute: () => void;
   toggleCamera: () => void;
   switchCamera: () => Promise<void>;
@@ -58,6 +66,7 @@ const CallContext = createContext<CallContextValue | null>(null);
 const RING_SECONDS = 45;
 const CONNECT_TIMEOUT_MS = 30_000;
 const RECONNECT_GRACE_MS = 12_000;
+const PING_MS = 20_000;
 
 interface Session {
   call: CallRow | null;
@@ -91,7 +100,8 @@ function mediaError(error: unknown, kind: CallKind) {
   const name = (error as { name?: string } | null)?.name;
   const what = kind === 'video' ? 'camera and microphone' : 'microphone';
   if (!navigator.mediaDevices?.getUserMedia) return 'Calls need a secure (https) page and a browser that supports them.';
-  if (name === 'NotAllowedError' || name === 'SecurityError') return `Allow ${what} access for Realfeed (tap the 🔒 next to the address), then try again.`;
+  if (name === 'NotAllowedError' || name === 'SecurityError')
+    return `Your ${what} ${kind === 'video' ? 'are' : 'is'} blocked for Realfeed. Tap the 🔒 (or ⓘ) next to the website address → Permissions → allow ${kind === 'video' ? 'Camera and Microphone' : 'Microphone'}, then tap Try again.`;
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return `No ${what} found on this device.`;
   if (name === 'NotReadableError') return `Your ${what} is being used by another app. Close it and try again.`;
   return `Couldn’t start your ${what}.`;
@@ -129,7 +139,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // ------------------------------------------------------------------ finishing
 
   const finish = useCallback(
-    (text: string) => {
+    (text: string, problem: string | null = null) => {
       const s = session.current;
       if (s.finished) return;
       s.finished = true;
@@ -147,7 +157,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setRemoteStream(null);
       if (activeRef.current) {
         playHangupTone();
-        update({ phase: 'ended', endedText: text });
+        update({ phase: 'ended', endedText: text, problem, notice: null });
+        if (problem) return; // stays open until Close / Try again
         window.setTimeout(() => {
           if (session.current === s) {
             session.current = freshSession();
@@ -185,7 +196,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
           .then((row) => row && !s.finished && finish(text ?? endedText(row, role)))
           .catch(() => undefined);
       }
-      finish(text ?? (reason === 'failed' ? 'Couldn’t connect' : phase === 'outgoing' ? (reason === 'timeout' ? 'No answer' : 'Call cancelled') : 'Call ended'));
+      if (reason === 'failed') {
+        finish(text ?? 'Couldn’t connect', s.wasConnected ? null : 'The call couldn’t connect. Make sure both phones have good internet (try Wi-Fi), then try again.');
+        return;
+      }
+      finish(text ?? (phase === 'outgoing' ? (reason === 'timeout' ? 'No answer' : 'Call cancelled') : 'Call ended'));
     },
     [endedText, finish],
   );
@@ -229,13 +244,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
         window.clearTimeout(s.disconnectTimer);
         s.disconnectTimer = window.setTimeout(() => !s.finished && pc.connectionState !== 'connected' && hangup('failed', 'Connection lost'), RECONNECT_GRACE_MS);
       } else if (state === 'failed') {
-        hangup('failed', s.wasConnected ? 'Connection lost' : 'Couldn’t connect. Check your internet and try again.');
+        hangup('failed', s.wasConnected ? 'Connection lost' : 'Couldn’t connect');
       }
     };
     s.local?.getTracks().forEach((track) => pc.addTrack(track, s.local!));
     s.timers.push(
       window.setTimeout(() => {
-        if (!s.finished && !s.wasConnected) hangup('failed', 'Couldn’t connect. Check your internet and try again.');
+        if (!s.finished && !s.wasConnected) hangup('failed', 'Couldn’t connect');
       }, CONNECT_TIMEOUT_MS),
     );
     return pc;
@@ -275,7 +290,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         }
       } catch (error) {
         console.error('Call setup problem', error);
-        hangup('failed', 'Couldn’t connect. Try again.');
+        hangup('failed', 'Couldn’t connect');
       }
     },
     [addRemoteCandidates, hangup, update],
@@ -299,22 +314,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const start = useCallback(
     async (conversationId: string, peer: ProfileSummary, kind: CallKind) => {
-      if (activeRef.current) {
+      if (activeRef.current && activeRef.current.phase !== 'ended') {
         toast('You’re already in a call.');
         return;
       }
       session.current = freshSession();
       const s = session.current;
       setActive(() => {
-        const next: ActiveCall = { callId: null, role: 'caller', kind, peer, phase: 'outgoing', muted: false, cameraOff: false, remoteMuted: false, remoteCameraOff: false, facing: 'user', canSwitchCamera: false, connectedAt: null, endedText: null };
+        const next: ActiveCall = { callId: null, conversationId, role: 'caller', kind, peer, phase: 'outgoing', muted: false, cameraOff: false, remoteMuted: false, remoteCameraOff: false, facing: 'user', canSwitchCamera: false, connectedAt: null, endedText: null, problem: null, notice: null };
         activeRef.current = next;
         return next;
       });
       try {
         s.local = await getMedia(kind);
       } catch (error) {
-        toast(mediaError(error, kind));
-        finish('Call not started');
+        console.warn('Call: camera / microphone problem', error);
+        finish('Call not started', mediaError(error, kind));
         return;
       }
       if (s.finished) {
@@ -326,8 +341,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       try {
         s.call = await startCall(conversationId, kind);
       } catch (error) {
-        toast(callErrorText(error));
-        finish('Call not started');
+        console.warn('Call: start_call failed', error);
+        finish('Call not started', callErrorText(error));
         return;
       }
       if (s.finished) {
@@ -359,7 +374,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           await sendSignal(row.id, 'offer', { type: offer.type, sdp: offer.sdp ?? '' });
         } catch (error) {
           console.error('Call setup problem', error);
-          hangup('failed', 'Couldn’t connect. Try again.');
+          hangup('failed', 'Couldn’t connect');
         }
       } else if (['ended', 'missed', 'declined', 'failed'].includes(row.status)) {
         finish(endedText(row, current.role));
@@ -375,12 +390,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (row.status !== 'ringing' || row.callee_id !== me) return;
       const age = (Date.now() - Date.parse(row.created_at)) / 1000;
       if (age > RING_SECONDS) return;
-      if (activeRef.current) return; // busy (the server stops most of these)
+      if (activeRef.current && activeRef.current.phase !== 'ended') return; // busy (the server stops most of these)
       session.current = freshSession();
       const s = session.current;
       s.call = row;
       setActive(() => {
-        const next: ActiveCall = { callId: row.id, role: 'callee', kind: row.kind, peer: null, phase: 'incoming', muted: false, cameraOff: false, remoteMuted: false, remoteCameraOff: false, facing: 'user', canSwitchCamera: false, connectedAt: null, endedText: null };
+        const next: ActiveCall = { callId: row.id, conversationId: row.conversation_id, role: 'callee', kind: row.kind, peer: null, phase: 'incoming', muted: false, cameraOff: false, remoteMuted: false, remoteCameraOff: false, facing: 'user', canSwitchCamera: false, connectedAt: null, endedText: null, problem: null, notice: null };
         activeRef.current = next;
         return next;
       });
@@ -401,9 +416,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
     try {
       s.local = await getMedia(current.kind);
     } catch (error) {
-      toast(mediaError(error, current.kind));
+      console.warn('Call: camera / microphone problem', error);
       void declineCall(s.call.id).catch(() => undefined);
-      finish('Call not answered');
+      finish('Call not answered', mediaError(error, current.kind).replace(', then tap Try again', ', then ask them to call again'));
       return;
     }
     setLocalStream(s.local);
@@ -418,10 +433,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
       createPeer();
       await drainEarly();
     } catch (error) {
-      toast(callErrorText(error, 'Couldn’t answer the call.'));
-      finish('Call ended');
+      console.warn('Call: answer_call failed', error);
+      finish('Call ended', callErrorText(error, 'Couldn’t answer the call.'));
     }
-  }, [createPeer, detectCameras, drainEarly, endedText, finish, toast, update]);
+  }, [createPeer, detectCameras, drainEarly, endedText, finish, update]);
 
   const decline = useCallback(async () => {
     const s = session.current;
@@ -478,9 +493,51 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setLocalStream(new MediaStream(s.local.getTracks()));
       update({ facing });
     } catch {
-      toast('Couldn’t switch the camera.');
+      update({ notice: 'Couldn’t switch the camera.' });
     }
-  }, [toast, update]);
+  }, [update]);
+
+  // ------------------------------------------------------------------ closing the "ended" screen
+
+  const dismiss = useCallback(() => {
+    if (activeRef.current?.phase !== 'ended') return;
+    session.current = freshSession();
+    update(null);
+  }, [update]);
+
+  const retry = useCallback(() => {
+    const current = activeRef.current;
+    if (!current || current.phase !== 'ended' || !current.conversationId || !current.peer) return;
+    void start(current.conversationId, current.peer, current.kind);
+  }, [start]);
+
+  // ------------------------------------------------------------------ "still here" pings
+
+  const callId = active?.callId ?? null;
+  const live = active?.phase === 'connecting' || active?.phase === 'connected' || active?.phase === 'reconnecting';
+  useEffect(() => {
+    if (!callId || !live) return;
+    const ping = () => {
+      pingCall(callId)
+        .then((alive) => {
+          const s = session.current;
+          const phase = activeRef.current?.phase;
+          // The other side hung up but this phone missed the message.
+          if (!alive && s.call?.id === callId && (phase === 'connected' || phase === 'reconnecting')) finish('Call ended');
+        })
+        .catch(() => undefined);
+    };
+    ping();
+    const timer = window.setInterval(ping, PING_MS);
+    return () => window.clearInterval(timer);
+  }, [callId, live, finish]);
+
+  const notice = active?.notice ?? null;
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => update({ notice: null }), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice, update]);
 
   // ------------------------------------------------------------------ realtime
 
@@ -542,8 +599,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [active?.phase, active?.peer?.displayName]);
 
   const value = useMemo<CallContextValue>(
-    () => ({ active, localStream, remoteStream, start, accept, decline, hangup: () => hangup('hangup'), toggleMute, toggleCamera, switchCamera }),
-    [accept, active, decline, hangup, localStream, remoteStream, start, switchCamera, toggleCamera, toggleMute],
+    () => ({ active, localStream, remoteStream, start, accept, decline, hangup: () => hangup('hangup'), dismiss, retry, toggleMute, toggleCamera, switchCamera }),
+    [accept, active, decline, dismiss, hangup, localStream, remoteStream, retry, start, switchCamera, toggleCamera, toggleMute],
   );
 
   return (

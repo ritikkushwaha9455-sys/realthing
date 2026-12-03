@@ -62,7 +62,7 @@ function RoundButton({ label, icon, onClick, tone = 'glass', pressed, size = 'md
 
 /** Full-screen call screen: incoming ring, calling, connecting, the call itself, and "call ended". */
 export function CallOverlay() {
-  const { active, localStream, remoteStream, accept, decline, hangup, toggleMute, toggleCamera, switchCamera } = useCalls();
+  const { active, localStream, remoteStream, accept, decline, hangup, dismiss, retry, toggleMute, toggleCamera, switchCamera } = useCalls();
   const [now, setNow] = useState(Date.now());
   const local = useStream(localStream);
   const remoteVideo = useStream(active?.kind === 'video' ? remoteStream : null);
@@ -82,6 +82,14 @@ export function CallOverlay() {
       document.body.style.overflow = overflow;
     };
   }, [Boolean(active)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ended = active?.phase === 'ended';
+  useEffect(() => {
+    if (!ended) return;
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && dismiss();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ended, dismiss]);
 
   if (!active) return null;
   const { phase, kind, peer } = active;
@@ -150,6 +158,7 @@ export function CallOverlay() {
             {video && active.remoteCameraOff && 'Camera off'}
           </p>
         )}
+        {active.notice && <p className="rounded-full bg-black/50 px-3 py-1 font-body text-[13px] text-white">{active.notice}</p>}
       </div>
 
       {/* Your camera (small, while connected) */}
@@ -171,6 +180,18 @@ export function CallOverlay() {
           <div className="flex w-full max-w-xs justify-between">
             <RoundButton label="Decline" icon="phone_off" tone="red" size="lg" onClick={() => void decline()} />
             <RoundButton label="Accept" icon={video ? 'video_call' : 'phone'} tone="green" size="lg" onClick={() => void accept()} autoFocus />
+          </div>
+        ) : phase === 'ended' && active.problem ? (
+          <div className="flex w-full max-w-sm flex-col items-center gap-md">
+            <p role="alert" className="w-full rounded-2xl bg-white/10 px-md py-3 text-center font-body text-[15px] leading-snug text-white">
+              {active.problem}
+            </p>
+            <div className="flex w-full max-w-xs justify-between">
+              <RoundButton label="Close" icon="close" onClick={dismiss} />
+              {active.conversationId && peer && (
+                <RoundButton label={active.role === 'callee' ? 'Call back' : 'Try again'} icon={video ? 'video_call' : 'phone'} tone="green" onClick={retry} autoFocus />
+              )}
+            </div>
           </div>
         ) : phase === 'ended' ? (
           <div className="h-[88px]" />

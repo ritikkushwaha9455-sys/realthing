@@ -11,6 +11,7 @@ begin
     alter publication supabase_realtime drop table public.calls;
   end if;
 end $$;
+drop function if exists public.ping_call(uuid);
 drop function if exists public.send_call_signal(uuid, text, jsonb);
 drop function if exists public.decline_call(uuid);
 drop function if exists public.end_call(uuid, text);
