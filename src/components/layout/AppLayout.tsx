@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { ComposerProvider } from '../../context/ComposerContext';
+import { CallProvider } from '../../context/CallContext';
 import { MessagesProvider } from '../../context/MessagesContext';
 import { NotificationsProvider } from '../../context/NotificationsContext';
 import { AppHeader } from './AppHeader';
@@ -19,6 +20,7 @@ export function AppLayout() {
   return (
     <NotificationsProvider>
       <MessagesProvider>
+      <CallProvider>
       <ComposerProvider>
         <a
           href="#main"
@@ -41,6 +43,7 @@ export function AppLayout() {
         </div>
         <MobileTabBar />
       </ComposerProvider>
+      </CallProvider>
       </MessagesProvider>
     </NotificationsProvider>
   );

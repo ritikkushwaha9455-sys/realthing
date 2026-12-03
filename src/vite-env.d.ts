@@ -7,6 +7,10 @@ interface ImportMetaEnv {
   readonly VITE_MEDIA_WORKER_URL?: string;
   /** "r2" = new uploads go to Cloudflare R2; anything else = Supabase Storage. */
   readonly VITE_MEDIA_UPLOADS?: string;
+  /** Optional TURN relay for calls on strict networks (comma-separated turn: URLs). */
+  readonly VITE_TURN_URLS?: string;
+  readonly VITE_TURN_USERNAME?: string;
+  readonly VITE_TURN_CREDENTIAL?: string;
 }
 
 interface ImportMeta {

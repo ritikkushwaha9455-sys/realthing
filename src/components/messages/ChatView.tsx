@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useOptionalCalls } from '../../context/CallContext';
 import { useMessages } from '../../context/MessagesContext';
 import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../lib/errors';
@@ -75,6 +76,7 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
   const navigate = useNavigate();
   const { live, refresh, onMessage, onReceipt, onHidden } = useMessages();
   const other = summary?.other;
+  const calls = useOptionalCalls();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -553,7 +555,7 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
   });
 
   // Delivery status is shown only under my latest message (plus any failed ones).
-  const latestMine = useMemo(() => [...messages].reverse().find((message) => message.senderId === me && !message.deletedAt), [messages, me]);
+  const latestMine = useMemo(() => [...messages].reverse().find((message) => message.senderId === me && !message.deletedAt && !message.call), [messages, me]);
   function statusFor(message: ChatMessage) {
     if (message.status === 'sending') return { icon: 'schedule', label: 'Sending…' };
     if (message.status === 'failed') return null;
@@ -587,6 +589,16 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
           </Link>
         ) : (
           <span className="flex-1" />
+        )}
+        {other && calls && !blockedByMe && (
+          <>
+            <button type="button" onClick={() => void calls.start(conversationId, other, 'voice')} aria-label={`Voice call @${other.handle}`} className="icon-btn" disabled={Boolean(calls.active)}>
+              <Icon name="phone" className="text-[21px]" />
+            </button>
+            <button type="button" onClick={() => void calls.start(conversationId, other, 'video')} aria-label={`Video call @${other.handle}`} className="icon-btn" disabled={Boolean(calls.active)}>
+              <Icon name="video_call" className="text-[22px]" />
+            </button>
+          </>
         )}
         <div className="relative" data-menu-root>
           <button type="button" onClick={() => setHeaderMenu((value) => !value)} aria-haspopup="menu" aria-expanded={headerMenu} aria-label="Chat options" className="icon-btn">
@@ -657,6 +669,43 @@ export function ChatView({ conversationId, summary, onBack }: ChatViewProps) {
             const replied = message.replyToId ? original(message.replyToId) : null;
             const delivery = mine && message.id === latestMine?.id ? statusFor(message) : null;
             const showMeta = !groupedWithNext || Boolean(message.status) || Boolean(delivery) || (Boolean(message.editedAt) && !unsent);
+            if (message.call) {
+              const call = message.call;
+              const missedForMe = !mine && call.status === 'missed';
+              const text =
+                call.status === 'missed'
+                  ? mine
+                    ? `${call.kind === 'video' ? 'Video' : 'Voice'} call · No answer`
+                    : `Missed ${call.kind} call`
+                  : call.status === 'declined'
+                    ? mine
+                      ? `${call.kind === 'video' ? 'Video' : 'Voice'} call declined`
+                      : `You declined a ${call.kind} call`
+                    : message.body;
+              return (
+                <li key={message.clientId + message.senderId} id={`msg-${message.id}`} className="flex flex-col" data-call-line={call.status}>
+                  {newDay && <p className="my-md text-center font-label text-label-sm text-on-surface-variant">{dayLabel(message.createdAt)}</p>}
+                  <div className="my-1.5 flex justify-center">
+                    <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-outline-variant bg-surface-secondary py-1.5 pl-3 pr-1.5 font-body text-body-sm text-on-surface">
+                      <Icon name={missedForMe ? 'phone_missed' : call.kind === 'video' ? 'video_call' : 'phone'} className={`shrink-0 text-[16px] ${missedForMe ? 'text-error' : 'text-on-surface-variant'}`} />
+                      <span className={`truncate ${missedForMe ? 'font-semibold text-error' : ''}`}>{text}</span>
+                      <span className="shrink-0 text-on-surface-variant">{clock(message.createdAt)}</span>
+                      {other && calls && !blockedByMe && (
+                        <button
+                          type="button"
+                          onClick={() => void calls.start(conversationId, other, call.kind)}
+                          disabled={Boolean(calls.active)}
+                          className="shrink-0 rounded-full px-2.5 py-1 font-label text-label-sm text-primary hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          aria-label={`Call @${other.handle} back (${call.kind})`}
+                        >
+                          Call back
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              );
+            }
             return (
               <li key={message.clientId + message.senderId} id={confirmed ? `msg-${message.id}` : undefined} className="flex flex-col">
                 {newDay && <p className="my-md text-center font-label text-label-sm text-on-surface-variant">{dayLabel(message.createdAt)}</p>}

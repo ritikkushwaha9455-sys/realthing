@@ -7,6 +7,10 @@ import {
   Search, SearchX, Send, Settings, ShieldCheck, Smartphone, Smile, SquarePen, SquarePlus, Sun, Trash2, TriangleAlert,
   Undo2, Upload, UserCheck, UserPlus, UserRound, UserSearch, UserX, Users, Video, Vote, Volume2, VolumeX, X,
   Share,
+  Phone,
+  PhoneMissed,
+  PhoneOff,
+  VideoOff,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -26,6 +30,11 @@ const ICONS: Record<string, LucideIcon> = {
   insights: ChartLine,
   mic: Mic,
   mic_off: MicOff,
+  phone: Phone,
+  phone_missed: PhoneMissed,
+  phone_off: PhoneOff,
+  video_call: Video,
+  videocam_off: VideoOff,
   sort: ArrowUpDown,
   stop: Square,
   stories: Aperture,

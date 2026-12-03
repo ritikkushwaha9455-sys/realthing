@@ -107,6 +107,13 @@ export interface ConversationSummary {
   otherLastRead: string | null;
 }
 
+export interface CallInfo {
+  id: string;
+  kind: 'voice' | 'video';
+  status: 'ended' | 'missed' | 'declined' | 'failed';
+  seconds: number;
+}
+
 export interface ChatMessage {
   id: string;
   conversationId: string;
@@ -119,6 +126,8 @@ export interface ChatMessage {
   editedAt: string | null;
   deletedAt: string | null;
   replyToId: string | null;
+  /** A call line ("Missed voice call", "Video call · 2:31"), written by the server. */
+  call?: CallInfo | null;
   /** Only for messages this device is sending. */
   status?: 'sending' | 'failed';
   localFile?: File | null;

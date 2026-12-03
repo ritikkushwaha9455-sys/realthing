@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useCalls } from '../../context/CallContext';
+import { Avatar } from '../ui/Avatar';
+import { Icon } from '../ui/Icon';
+import { UserName } from '../ui/UserName';
+
+/** Attaches a camera / microphone stream to whichever <video>/<audio> element is on screen. */
+function useStream(stream: MediaStream | null) {
+  return useCallback(
+    (el: HTMLMediaElement | null) => {
+      if (!el) return;
+      if (el.srcObject !== stream) el.srcObject = stream;
+      if (stream) void el.play().catch(() => undefined);
+    },
+    [stream],
+  );
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+function duration(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  return h ? `${h}:${pad(m)}:${pad(total % 60)}` : `${m}:${pad(total % 60)}`;
+}
+
+function RoundButton({ label, icon, onClick, tone = 'glass', pressed, size = 'md', autoFocus }: {
+  label: string;
+  icon: string;
+  onClick: () => void;
+  tone?: 'glass' | 'on' | 'red' | 'green';
+  pressed?: boolean;
+  size?: 'md' | 'lg';
+  autoFocus?: boolean;
+}) {
+  const colors = {
+    glass: 'bg-white/15 text-white hover:bg-white/25',
+    on: 'bg-white text-[#0B0F14] hover:bg-white/90',
+    red: 'bg-[#E5484D] text-white hover:bg-[#D93D42]',
+    green: 'bg-[#16A34A] text-white hover:bg-[#15803D]',
+  }[tone];
+  return (
+    <div className="flex w-[76px] flex-col items-center gap-1.5">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={label}
+        aria-pressed={pressed}
+        autoFocus={autoFocus}
+        className={`flex items-center justify-center rounded-full transition-[background-color,transform] duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0F14] ${colors} ${
+          size === 'lg' ? 'h-16 w-16 text-[28px]' : 'h-14 w-14 text-[24px]'
+        }`}
+      >
+        <Icon name={icon} />
+      </button>
+      <span aria-hidden="true" className="text-center font-body text-[12px] leading-4 text-white/80">
+        {label.split(' (')[0]}
+      </span>
+    </div>
+  );
+}
+
+/** Full-screen call screen: incoming ring, calling, connecting, the call itself, and "call ended". */
+export function CallOverlay() {
+  const { active, localStream, remoteStream, accept, decline, hangup, toggleMute, toggleCamera, switchCamera } = useCalls();
+  const [now, setNow] = useState(Date.now());
+  const local = useStream(localStream);
+  const remoteVideo = useStream(active?.kind === 'video' ? remoteStream : null);
+  const remoteAudio = useStream(active?.kind === 'voice' ? remoteStream : null);
+
+  useEffect(() => {
+    if (active?.phase !== 'connected') return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active?.phase]);
+
+  useEffect(() => {
+    if (!active) return;
+    const { overflow } = document.body.style;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = overflow;
+    };
+  }, [Boolean(active)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!active) return null;
+  const { phase, kind, peer } = active;
+  const video = kind === 'video';
+  const name = peer?.displayName ?? 'Someone';
+  const handle = peer ? `@${peer.handle}` : '';
+  const showRemoteVideo = video && Boolean(remoteStream) && (phase === 'connected' || phase === 'reconnecting') && !active.remoteCameraOff;
+  const showLocalFull = video && Boolean(localStream) && !showRemoteVideo && phase !== 'incoming' && phase !== 'ended' && !active.cameraOff;
+  const showLocalPip = video && Boolean(localStream) && showRemoteVideo;
+  const mirror = active.facing === 'user';
+
+  const status =
+    phase === 'incoming'
+      ? `Incoming ${video ? 'video' : 'voice'} call`
+      : phase === 'outgoing'
+        ? active.callId
+          ? 'Ringing…'
+          : 'Calling…'
+        : phase === 'connecting'
+          ? 'Connecting…'
+          : phase === 'reconnecting'
+            ? 'Reconnecting…'
+            : phase === 'connected'
+              ? duration(now - (active.connectedAt ?? now))
+              : active.endedText ?? 'Call ended';
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${video ? 'Video' : 'Voice'} call with ${handle || name}`}
+      data-call-phase={phase}
+      className="fixed inset-0 z-[90] flex flex-col overflow-hidden bg-[#0B0F14] text-white"
+    >
+      {/* Remote video (or a soft backdrop) */}
+      {video && <video ref={remoteVideo} autoPlay playsInline aria-label={`${name}’s video`} className={`absolute inset-0 h-full w-full bg-black object-cover ${showRemoteVideo ? '' : 'hidden'}`} />}
+      {!video && <audio ref={remoteAudio} autoPlay aria-hidden="true" />}
+      {showLocalFull && (
+        <video ref={local} autoPlay playsInline muted aria-label="Your camera" className={`absolute inset-0 h-full w-full object-cover opacity-60 ${mirror ? '-scale-x-100' : ''}`} />
+      )}
+      {!showRemoteVideo && !showLocalFull && (
+        <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,#1F2937_0%,#0B0F14_65%)]" />
+      )}
+
+      {/* Top: who and status */}
+      <div className="relative z-10 flex flex-col items-center gap-3 px-md pt-[calc(env(safe-area-inset-top,0px)+2.5rem)] text-center">
+        <p className="inline-flex items-center gap-1 font-body text-[12px] text-white/70">
+          <Icon name="lock" className="text-[12px]" /> Encrypted {video ? 'video' : 'voice'} call
+        </p>
+        {!showRemoteVideo && (
+          <span className={`rounded-full p-1 ${phase === 'incoming' || phase === 'outgoing' ? 'animate-[call-pulse_1.6s_ease-out_infinite]' : ''}`}>
+            {peer ? <Avatar name={peer.displayName} url={peer.avatarUrl} className="h-28 w-28 ring-4 ring-white/10" textClassName="text-[40px]" /> : <span className="block h-28 w-28 animate-pulse rounded-full bg-white/10" />}
+          </span>
+        )}
+        <div className="flex max-w-full flex-col items-center gap-0.5">
+          <h2 className="max-w-full truncate font-title text-[24px] font-semibold leading-tight [text-shadow:0_1px_8px_rgba(0,0,0,0.5)]">{name}</h2>
+          {peer && <UserName user={peer} at className="justify-center font-body text-[14px] text-white/75" badgeClassName="h-4 w-4" />}
+        </div>
+        <p role="status" aria-live="polite" className={`font-body text-[15px] [text-shadow:0_1px_6px_rgba(0,0,0,0.5)] ${phase === 'ended' ? 'text-white' : 'text-white/80'}`}>
+          {status}
+        </p>
+        {(phase === 'connected' || phase === 'reconnecting') && (active.remoteMuted || (video && active.remoteCameraOff)) && (
+          <p className="rounded-full bg-black/40 px-3 py-1 font-body text-[13px] text-white/90">
+            {active.remoteMuted && 'Muted'}
+            {active.remoteMuted && video && active.remoteCameraOff && ' · '}
+            {video && active.remoteCameraOff && 'Camera off'}
+          </p>
+        )}
+      </div>
+
+      {/* Your camera (small, while connected) */}
+      {showLocalPip && (
+        <div className="absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] z-20 h-[148px] w-[100px] overflow-hidden rounded-2xl border border-white/20 bg-black shadow-lg sm:h-[180px] sm:w-[128px]">
+          {active.cameraOff ? (
+            <span className="flex h-full w-full items-center justify-center text-[24px] text-white/70">
+              <Icon name="videocam_off" />
+            </span>
+          ) : (
+            <video ref={local} autoPlay playsInline muted aria-label="Your camera" className={`h-full w-full object-cover ${mirror ? '-scale-x-100' : ''}`} />
+          )}
+        </div>
+      )}
+
+      {/* Controls */}
+      <div className="relative z-10 mt-auto flex justify-center px-md pb-[calc(env(safe-area-inset-bottom,0px)+2rem)] pt-md">
+        {phase === 'incoming' ? (
+          <div className="flex w-full max-w-xs justify-between">
+            <RoundButton label="Decline" icon="phone_off" tone="red" size="lg" onClick={() => void decline()} />
+            <RoundButton label="Accept" icon={video ? 'video_call' : 'phone'} tone="green" size="lg" onClick={() => void accept()} autoFocus />
+          </div>
+        ) : phase === 'ended' ? (
+          <div className="h-[88px]" />
+        ) : (
+          <div className="flex flex-wrap items-start justify-center gap-x-3 gap-y-4 rounded-[28px] bg-black/35 px-3 py-3 backdrop-blur-md">
+            <RoundButton label={active.muted ? 'Unmute' : 'Mute'} icon={active.muted ? 'mic_off' : 'mic'} tone={active.muted ? 'on' : 'glass'} pressed={active.muted} onClick={toggleMute} />
+            {video && (
+              <RoundButton
+                label={active.cameraOff ? 'Camera on' : 'Camera off'}
+                icon={active.cameraOff ? 'videocam_off' : 'video_call'}
+                tone={active.cameraOff ? 'on' : 'glass'}
+                pressed={active.cameraOff}
+                onClick={toggleCamera}
+              />
+            )}
+            {video && active.canSwitchCamera && <RoundButton label="Flip" icon="switch_camera" onClick={() => void switchCamera()} />}
+            <RoundButton label="End call" icon="phone_off" tone="red" onClick={hangup} autoFocus />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

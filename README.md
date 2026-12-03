@@ -413,6 +413,17 @@ Feed videos load when they get close to the screen and play by themselves when a
 - **Stories row:** your circle first (blue + to add), then new stories (green ring), then ones you've seen (grey ring); 58px photos, 12px usernames with the blue tick, loading placeholders and a short hint when nobody you follow has a story.
 - **Bottom bar:** full width, five equal tabs (Home, Messages, Create, Reels, your photo), 24px Lucide icons, the current tab filled/bolder, unread count on Messages, safe-area padding, light and dark colours. Page content stops above it.
 
+## Voice & video calls
+
+One-to-one calls from any chat (📞 voice, 🎥 video in the chat header, or **Call back** on a call line).
+- **How it works:** the sound and video go directly between the two devices (WebRTC, encrypted). Supabase only passes the ring / answer / hang-up and the connection-setup notes (Realtime on `calls` and `call_signals`), and writes one line in the chat: "Video call · 2:31", "Missed voice call", "Voice call declined". Nothing from the call is recorded or stored.
+- **Who can call:** the two people in an existing chat, unless one blocked the other (same rules as messages). One call at a time; a busy person can't be called; at most 6 calls a minute.
+- **Ringing:** the other person's Realfeed must be open (any page, tab or installed app). Unanswered calls stop after 45 seconds and become "Missed". Closing the tab ends the call for both.
+- **In the call:** mute, camera on/off, flip camera (phones with two cameras), timer, "Muted" / "Camera off" shown to the other person, "Reconnecting…" on a bad network.
+- **Set up:** run `supabase/upgrade-calls.sql` once (undo: `rollback-calls.sql`), then deploy.
+- **Networks:** free public STUN servers are used. Some strict mobile networks need a TURN relay; set `VITE_TURN_URLS`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTIAL` (a TURN provider gives these) if calls stay on "Connecting…".
+- **Not yet:** ringing when Realfeed is closed (needs push notifications), group calls, screen sharing.
+
 ## Install as an app (PWA)
 
 - **Manifest** (`public/manifest.webmanifest`): name/short name Realfeed, `start_url` and `scope` `/`, standalone, portrait, white theme/background, icons 192, 512 and maskable 512 (the real logo), shortcuts to Reels / Messages / Profile, and `related_applications` (webapp) so Chrome can tell the site when it's already installed.

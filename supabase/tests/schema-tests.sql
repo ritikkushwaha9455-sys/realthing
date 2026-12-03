@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/schema.sql (394 checks). Run on a LOCAL throwaway database only:
+-- Behaviour tests for supabase/schema.sql (428 checks). Run on a LOCAL throwaway database only:
 --   createdb rf_test
 --   psql -d rf_test -f supabase/tests/local-supabase-stub.sql
 --   psql -d rf_test -f supabase/schema.sql
@@ -853,3 +853,91 @@ select pg_temp.act(:'F');
 select pg_temp.check('r2: owner unregisters their file', public.media_unregister('post-media', array[:'F' || '/r2-a.jpg']) = 1);
 reset role;
 select pg_temp.check('r2: list empty after removal', (select count(*) from public.media_objects) = 0);
+
+-- ---------------------------------------------------------------------------
+-- Voice & video calls
+-- ---------------------------------------------------------------------------
+reset role;
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
+ ('cccccccc-0000-4000-8000-0000000000a1','jay@example.com','{"full_name":"Jay","handle":"jay_call"}', now()),
+ ('cccccccc-0000-4000-8000-0000000000b2','kai@example.com','{"full_name":"Kai","handle":"kai_call"}', now()),
+ ('cccccccc-0000-4000-8000-0000000000c3','lia@example.com','{"full_name":"Lia","handle":"lia_call"}', now());
+\set J 'cccccccc-0000-4000-8000-0000000000a1'
+\set K 'cccccccc-0000-4000-8000-0000000000b2'
+\set L 'cccccccc-0000-4000-8000-0000000000c3'
+
+set role authenticated;
+select pg_temp.act(:'J');
+select public.start_conversation(:'K') as jk \gset
+select pg_temp.act(:'L');
+select public.start_conversation(:'J') as lj \gset
+
+select pg_temp.act(:'J');
+select id as c1 from public.start_call(:'jk', 'voice') \gset
+select pg_temp.check('calls: start a voice call (ringing)', (select status = 'ringing' and kind = 'voice' and callee_id = :'K' from public.calls where id = :'c1'));
+select pg_temp.expect_error('calls: only voice or video', $$select public.start_call('$$ || :'jk' || $$', 'fax')$$);
+select pg_temp.expect_error('calls: no second call while one is ringing', $$select public.start_call('$$ || :'jk' || $$', 'video')$$);
+select pg_temp.expect_error('calls: cannot write the calls table directly', $$insert into public.calls (conversation_id, caller_id, callee_id, kind) values ('$$ || :'jk' || $$', '$$ || :'J' || $$', '$$ || :'K' || $$', 'voice')$$);
+select public.send_call_signal(:'c1', 'offer', '{"type":"offer","sdp":"v=0"}');
+select pg_temp.check('calls: caller does not get their own signal back', (select count(*) from public.call_signals where call_id = :'c1') = 0);
+select pg_temp.expect_error('calls: caller cannot answer their own call', $$select public.answer_call('$$ || :'c1' || $$')$$);
+
+select pg_temp.act(:'K');
+select pg_temp.check('calls: callee sees the incoming call', exists (select 1 from public.calls where id = :'c1'));
+select pg_temp.check('calls: callee gets the offer', (select count(*) from public.call_signals where call_id = :'c1' and kind = 'offer') = 1);
+select pg_temp.expect_error('calls: unknown signal type refused', $$select public.send_call_signal('$$ || :'c1' || $$', 'evil', '{}')$$);
+select pg_temp.expect_error('calls: huge signal refused', $$select public.send_call_signal('$$ || :'c1' || $$', 'state', jsonb_build_object('x', repeat('a', 70000)))$$);
+
+select pg_temp.act(:'L');
+select pg_temp.check('calls: others cannot see the call', not exists (select 1 from public.calls where id = :'c1'));
+select pg_temp.check('calls: others cannot see the signals', (select count(*) from public.call_signals where call_id = :'c1') = 0);
+select pg_temp.expect_error('calls: others cannot send signals', $$select public.send_call_signal('$$ || :'c1' || $$', 'state', '{}')$$);
+select pg_temp.expect_error('calls: others cannot end it', $$select public.end_call('$$ || :'c1' || $$')$$);
+select pg_temp.expect_error('calls: someone already in a call is busy', $$select public.start_call('$$ || :'lj' || $$', 'voice')$$);
+
+select pg_temp.act(:'K');
+select pg_temp.check('calls: callee answers', (select status = 'accepted' and answered_at is not null from public.answer_call(:'c1')));
+select public.send_call_signal(:'c1', 'answer', '{"type":"answer","sdp":"v=0"}');
+select pg_temp.act(:'J');
+select pg_temp.check('calls: caller gets the answer', (select count(*) from public.call_signals where call_id = :'c1' and kind = 'answer') = 1);
+select pg_temp.check('calls: hang up → ended', (select status = 'ended' and ended_by = :'J' from public.end_call(:'c1')));
+select pg_temp.check('calls: hanging up twice is harmless', (select status = 'ended' from public.end_call(:'c1')));
+select pg_temp.check('calls: setup notes deleted after the call', (select count(*) from public.call_signals where call_id = :'c1') = 0);
+select pg_temp.check('calls: chat line written once', (select count(*) from public.messages where conversation_id = :'jk' and call ->> 'id' = :'c1') = 1);
+select pg_temp.check('calls: chat line text + details', (select body ~ '^Voice call · 0:0\d$' and call ->> 'status' = 'ended' and call ->> 'kind' = 'voice' and sender_id = :'J' from public.messages where call ->> 'id' = :'c1'));
+select pg_temp.expect_error('calls: no signals after the call', $$select public.send_call_signal('$$ || :'c1' || $$', 'state', '{}')$$);
+
+-- declined
+select id as c2 from public.start_call(:'jk', 'video') \gset
+select pg_temp.act(:'K');
+select pg_temp.check('calls: callee declines', (select status = 'declined' from public.decline_call(:'c2')));
+select pg_temp.check('calls: declined line in the chat', (select body = 'Video call declined' from public.messages where call ->> 'id' = :'c2'));
+
+-- cancelled by the caller → missed
+select pg_temp.act(:'J');
+select id as c3 from public.start_call(:'jk', 'voice') \gset
+select pg_temp.check('calls: caller cancels → missed', (select status = 'missed' from public.end_call(:'c3')));
+select pg_temp.check('calls: missed line in the chat', (select body = 'Missed voice call' from public.messages where call ->> 'id' = :'c3'));
+
+-- nobody answers in 45 s
+select id as c4 from public.start_call(:'jk', 'voice') \gset
+reset role;
+update public.calls set created_at = now() - interval '2 minutes' where id = :'c4';
+set role authenticated;
+select pg_temp.act(:'K');
+select pg_temp.check('calls: too late to answer → comes back as missed', (select status = 'missed' from public.answer_call(:'c4')));
+select pg_temp.check('calls: unanswered call became missed + chat line', (select status = 'missed' from public.calls where id = :'c4') and exists (select 1 from public.messages where call ->> 'id' = :'c4' and body = 'Missed voice call'));
+select pg_temp.check('calls: the chat is bumped for the callee', (select last_message_at >= now() - interval '3 minutes' from public.conversations where id = :'jk'));
+
+-- blocked
+insert into public.blocks (blocker_id, blocked_id) values (:'K', :'J');
+select pg_temp.act(:'J');
+select pg_temp.expect_error('calls: cannot call someone who blocked you', $$select public.start_call('$$ || :'jk' || $$', 'voice')$$);
+select pg_temp.act(:'L');
+select pg_temp.expect_error('calls: only people in the chat can call', $$select public.start_call('$$ || :'jk' || $$', 'voice')$$);
+
+set role anon;
+select pg_temp.act('');
+select pg_temp.expect_error('calls: visitors cannot call', $$select public.start_call('$$ || :'jk' || $$', 'voice')$$);
+select pg_temp.expect_error('calls: visitors cannot read calls', $$select count(*) from public.calls$$);
+reset role;

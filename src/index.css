@@ -258,3 +258,18 @@
     transform: none;
   }
 }
+
+/* Ringing avatar on the call screen. */
+@keyframes call-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.28);
+  }
+  100% {
+    box-shadow: 0 0 0 26px rgba(255, 255, 255, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*='call-pulse'] {
+    animation: none !important;
+  }
+}

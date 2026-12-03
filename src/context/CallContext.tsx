@@ -1,0 +1,566 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { CallOverlay } from '../components/calls/CallOverlay';
+import { playHangupTone, playRingback, playRingtone, primeAudio, stopTone } from '../lib/callTones';
+import { supabase } from '../lib/supabase';
+import {
+  answerCall,
+  callErrorText,
+  declineCall,
+  endCall,
+  endCallOnUnload,
+  fetchCaller,
+  iceServers,
+  sendSignal,
+  startCall,
+  type CallKind,
+  type CallRow,
+  type CallSignalRow,
+} from '../services/calls';
+import type { ProfileSummary } from '../types/models';
+import { useAuth } from './AuthContext';
+import { useToast } from './ToastContext';
+
+// One-to-one voice / video calls (WebRTC). Supabase passes the ring, answer and connection-setup
+// notes (Realtime + the calls SQL); the sound and video go directly between the two devices.
+
+export type CallPhase = 'outgoing' | 'incoming' | 'connecting' | 'connected' | 'reconnecting' | 'ended';
+
+export interface ActiveCall {
+  callId: string | null;
+  role: 'caller' | 'callee';
+  kind: CallKind;
+  peer: ProfileSummary | null;
+  phase: CallPhase;
+  muted: boolean;
+  cameraOff: boolean;
+  remoteMuted: boolean;
+  remoteCameraOff: boolean;
+  facing: 'user' | 'environment';
+  canSwitchCamera: boolean;
+  connectedAt: number | null;
+  endedText: string | null;
+}
+
+interface CallContextValue {
+  active: ActiveCall | null;
+  localStream: MediaStream | null;
+  remoteStream: MediaStream | null;
+  start: (conversationId: string, peer: ProfileSummary, kind: CallKind) => Promise<void>;
+  accept: () => Promise<void>;
+  decline: () => Promise<void>;
+  hangup: () => void;
+  toggleMute: () => void;
+  toggleCamera: () => void;
+  switchCamera: () => Promise<void>;
+}
+
+const CallContext = createContext<CallContextValue | null>(null);
+const RING_SECONDS = 45;
+const CONNECT_TIMEOUT_MS = 30_000;
+const RECONNECT_GRACE_MS = 12_000;
+
+interface Session {
+  call: CallRow | null;
+  pc: RTCPeerConnection | null;
+  local: MediaStream | null;
+  remoteCandidates: RTCIceCandidateInit[];
+  outgoingCandidates: RTCIceCandidateInit[];
+  early: CallSignalRow[];
+  timers: number[];
+  flushTimer: number;
+  disconnectTimer: number;
+  finished: boolean;
+  wasConnected: boolean;
+}
+
+const freshSession = (): Session => ({
+  call: null,
+  pc: null,
+  local: null,
+  remoteCandidates: [],
+  outgoingCandidates: [],
+  early: [],
+  timers: [],
+  flushTimer: 0,
+  disconnectTimer: 0,
+  finished: false,
+  wasConnected: false,
+});
+
+function mediaError(error: unknown, kind: CallKind) {
+  const name = (error as { name?: string } | null)?.name;
+  const what = kind === 'video' ? 'camera and microphone' : 'microphone';
+  if (!navigator.mediaDevices?.getUserMedia) return 'Calls need a secure (https) page and a browser that supports them.';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return `Allow ${what} access for Realfeed (tap the 🔒 next to the address), then try again.`;
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return `No ${what} found on this device.`;
+  if (name === 'NotReadableError') return `Your ${what} is being used by another app. Close it and try again.`;
+  return `Couldn’t start your ${what}.`;
+}
+
+async function getMedia(kind: CallKind, facing: 'user' | 'environment' = 'user') {
+  return navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    video: kind === 'video' ? { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } } : false,
+  });
+}
+
+export function CallProvider({ children }: { children: ReactNode }) {
+  const { user, session: auth } = useAuth();
+  const { toast } = useToast();
+  const me = user?.id ?? null;
+  const [active, setActive] = useState<ActiveCall | null>(null);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const session = useRef<Session>(freshSession());
+  const activeRef = useRef<ActiveCall | null>(null);
+  const tokenRef = useRef<string | null>(null);
+  tokenRef.current = auth?.access_token ?? null;
+
+  const update = useCallback((changes: Partial<ActiveCall> | null) => {
+    setActive((current) => {
+      const next = changes === null ? null : current ? { ...current, ...changes } : null;
+      activeRef.current = next;
+      return next;
+    });
+  }, []);
+
+  useEffect(() => primeAudio(), []);
+
+  // ------------------------------------------------------------------ finishing
+
+  const finish = useCallback(
+    (text: string) => {
+      const s = session.current;
+      if (s.finished) return;
+      s.finished = true;
+      stopTone();
+      s.timers.forEach((timer) => window.clearTimeout(timer));
+      window.clearTimeout(s.flushTimer);
+      window.clearTimeout(s.disconnectTimer);
+      try {
+        s.pc?.close();
+      } catch {
+        /* ignore */
+      }
+      s.local?.getTracks().forEach((track) => track.stop());
+      setLocalStream(null);
+      setRemoteStream(null);
+      if (activeRef.current) {
+        playHangupTone();
+        update({ phase: 'ended', endedText: text });
+        window.setTimeout(() => {
+          if (session.current === s) {
+            session.current = freshSession();
+            update(null);
+          }
+        }, 1800);
+      } else {
+        session.current = freshSession();
+      }
+    },
+    [update],
+  );
+
+  const endedText = useCallback((row: CallRow, role: 'caller' | 'callee') => {
+    switch (row.status) {
+      case 'declined':
+        return role === 'caller' ? 'Call declined' : 'Call declined';
+      case 'missed':
+        return role === 'caller' ? 'No answer' : 'Missed call';
+      case 'failed':
+        return 'Couldn’t connect';
+      default:
+        return 'Call ended';
+    }
+  }, []);
+
+  const hangup = useCallback(
+    (reason: 'hangup' | 'failed' | 'timeout' = 'hangup', text?: string) => {
+      const s = session.current;
+      const callId = s.call?.id;
+      const role = activeRef.current?.role ?? 'caller';
+      const phase = activeRef.current?.phase;
+      if (callId) {
+        endCall(callId, reason)
+          .then((row) => row && !s.finished && finish(text ?? endedText(row, role)))
+          .catch(() => undefined);
+      }
+      finish(text ?? (reason === 'failed' ? 'Couldn’t connect' : phase === 'outgoing' ? (reason === 'timeout' ? 'No answer' : 'Call cancelled') : 'Call ended'));
+    },
+    [endedText, finish],
+  );
+
+  // ------------------------------------------------------------------ WebRTC
+
+  const flushCandidates = useCallback(() => {
+    const s = session.current;
+    window.clearTimeout(s.flushTimer);
+    s.flushTimer = 0;
+    if (!s.call || !s.outgoingCandidates.length) return;
+    const batch = s.outgoingCandidates.splice(0);
+    void sendSignal(s.call.id, 'candidates', { candidates: batch }).catch(() => undefined);
+  }, []);
+
+  const createPeer = useCallback(() => {
+    const s = session.current;
+    const pc = new RTCPeerConnection({ iceServers: iceServers() });
+    s.pc = pc;
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        s.outgoingCandidates.push(event.candidate.toJSON());
+        if (!s.flushTimer) s.flushTimer = window.setTimeout(flushCandidates, 150);
+      } else {
+        flushCandidates();
+      }
+    };
+    pc.ontrack = (event) => {
+      const stream = event.streams[0] ?? new MediaStream([event.track]);
+      setRemoteStream(stream);
+    };
+    pc.onconnectionstatechange = () => {
+      if (s.finished) return;
+      const state = pc.connectionState;
+      if (state === 'connected') {
+        window.clearTimeout(s.disconnectTimer);
+        s.wasConnected = true;
+        update({ phase: 'connected', connectedAt: activeRef.current?.connectedAt ?? Date.now() });
+      } else if (state === 'disconnected') {
+        update({ phase: 'reconnecting' });
+        window.clearTimeout(s.disconnectTimer);
+        s.disconnectTimer = window.setTimeout(() => !s.finished && pc.connectionState !== 'connected' && hangup('failed', 'Connection lost'), RECONNECT_GRACE_MS);
+      } else if (state === 'failed') {
+        hangup('failed', s.wasConnected ? 'Connection lost' : 'Couldn’t connect. Check your internet and try again.');
+      }
+    };
+    s.local?.getTracks().forEach((track) => pc.addTrack(track, s.local!));
+    s.timers.push(
+      window.setTimeout(() => {
+        if (!s.finished && !s.wasConnected) hangup('failed', 'Couldn’t connect. Check your internet and try again.');
+      }, CONNECT_TIMEOUT_MS),
+    );
+    return pc;
+  }, [flushCandidates, hangup, update]);
+
+  const addRemoteCandidates = useCallback(async () => {
+    const s = session.current;
+    if (!s.pc?.remoteDescription) return;
+    for (const candidate of s.remoteCandidates.splice(0)) {
+      await s.pc.addIceCandidate(candidate).catch(() => undefined);
+    }
+  }, []);
+
+  const handleSignal = useCallback(
+    async (signal: CallSignalRow) => {
+      const s = session.current;
+      if (s.finished || !s.call || signal.call_id !== s.call.id) return;
+      if (!s.pc && signal.kind !== 'state') {
+        s.early.push(signal);
+        return;
+      }
+      try {
+        if (signal.kind === 'offer' && s.pc) {
+          await s.pc.setRemoteDescription(signal.payload as unknown as RTCSessionDescriptionInit);
+          await addRemoteCandidates();
+          const answer = await s.pc.createAnswer();
+          await s.pc.setLocalDescription(answer);
+          await sendSignal(s.call.id, 'answer', { type: answer.type, sdp: answer.sdp ?? '' });
+        } else if (signal.kind === 'answer' && s.pc) {
+          await s.pc.setRemoteDescription(signal.payload as unknown as RTCSessionDescriptionInit);
+          await addRemoteCandidates();
+        } else if (signal.kind === 'candidates') {
+          s.remoteCandidates.push(...((signal.payload.candidates as RTCIceCandidateInit[]) ?? []));
+          await addRemoteCandidates();
+        } else if (signal.kind === 'state') {
+          update({ remoteMuted: Boolean(signal.payload.muted), remoteCameraOff: Boolean(signal.payload.cameraOff) });
+        }
+      } catch (error) {
+        console.error('Call setup problem', error);
+        hangup('failed', 'Couldn’t connect. Try again.');
+      }
+    },
+    [addRemoteCandidates, hangup, update],
+  );
+
+  const drainEarly = useCallback(async () => {
+    const s = session.current;
+    for (const signal of s.early.splice(0)) await handleSignal(signal);
+  }, [handleSignal]);
+
+  const detectCameras = useCallback(async () => {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      update({ canSwitchCamera: devices.filter((device) => device.kind === 'videoinput').length > 1 });
+    } catch {
+      /* ignore */
+    }
+  }, [update]);
+
+  // ------------------------------------------------------------------ calling out
+
+  const start = useCallback(
+    async (conversationId: string, peer: ProfileSummary, kind: CallKind) => {
+      if (activeRef.current) {
+        toast('You’re already in a call.');
+        return;
+      }
+      session.current = freshSession();
+      const s = session.current;
+      setActive(() => {
+        const next: ActiveCall = { callId: null, role: 'caller', kind, peer, phase: 'outgoing', muted: false, cameraOff: false, remoteMuted: false, remoteCameraOff: false, facing: 'user', canSwitchCamera: false, connectedAt: null, endedText: null };
+        activeRef.current = next;
+        return next;
+      });
+      try {
+        s.local = await getMedia(kind);
+      } catch (error) {
+        toast(mediaError(error, kind));
+        finish('Call not started');
+        return;
+      }
+      if (s.finished) {
+        s.local.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      setLocalStream(s.local);
+      if (kind === 'video') void detectCameras();
+      try {
+        s.call = await startCall(conversationId, kind);
+      } catch (error) {
+        toast(callErrorText(error));
+        finish('Call not started');
+        return;
+      }
+      if (s.finished) {
+        void endCall(s.call.id).catch(() => undefined);
+        return;
+      }
+      update({ callId: s.call.id });
+      playRingback();
+      s.timers.push(window.setTimeout(() => activeRef.current?.phase === 'outgoing' && hangup('timeout', 'No answer'), RING_SECONDS * 1000));
+    },
+    [detectCameras, finish, hangup, toast, update],
+  );
+
+  const onCallUpdate = useCallback(
+    async (row: CallRow) => {
+      const s = session.current;
+      if (!s.call || row.id !== s.call.id || s.finished) return;
+      s.call = row;
+      const current = activeRef.current;
+      if (!current) return;
+      if (row.status === 'accepted' && current.role === 'caller' && current.phase === 'outgoing') {
+        stopTone();
+        update({ phase: 'connecting' });
+        try {
+          const pc = createPeer();
+          await drainEarly();
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          await sendSignal(row.id, 'offer', { type: offer.type, sdp: offer.sdp ?? '' });
+        } catch (error) {
+          console.error('Call setup problem', error);
+          hangup('failed', 'Couldn’t connect. Try again.');
+        }
+      } else if (['ended', 'missed', 'declined', 'failed'].includes(row.status)) {
+        finish(endedText(row, current.role));
+      }
+    },
+    [createPeer, drainEarly, endedText, finish, hangup, update],
+  );
+
+  // ------------------------------------------------------------------ calls coming in
+
+  const onIncoming = useCallback(
+    async (row: CallRow) => {
+      if (row.status !== 'ringing' || row.callee_id !== me) return;
+      const age = (Date.now() - Date.parse(row.created_at)) / 1000;
+      if (age > RING_SECONDS) return;
+      if (activeRef.current) return; // busy (the server stops most of these)
+      session.current = freshSession();
+      const s = session.current;
+      s.call = row;
+      setActive(() => {
+        const next: ActiveCall = { callId: row.id, role: 'callee', kind: row.kind, peer: null, phase: 'incoming', muted: false, cameraOff: false, remoteMuted: false, remoteCameraOff: false, facing: 'user', canSwitchCamera: false, connectedAt: null, endedText: null };
+        activeRef.current = next;
+        return next;
+      });
+      playRingtone();
+      s.timers.push(window.setTimeout(() => activeRef.current?.phase === 'incoming' && finish('Missed call'), Math.max(1, RING_SECONDS - age) * 1000));
+      const caller = await fetchCaller(row.caller_id).catch(() => null);
+      if (session.current === s && !s.finished) update({ peer: caller });
+    },
+    [finish, me, update],
+  );
+
+  const accept = useCallback(async () => {
+    const s = session.current;
+    const current = activeRef.current;
+    if (!s.call || !current || current.phase !== 'incoming') return;
+    stopTone();
+    update({ phase: 'connecting' });
+    try {
+      s.local = await getMedia(current.kind);
+    } catch (error) {
+      toast(mediaError(error, current.kind));
+      void declineCall(s.call.id).catch(() => undefined);
+      finish('Call not answered');
+      return;
+    }
+    setLocalStream(s.local);
+    if (current.kind === 'video') void detectCameras();
+    try {
+      const row = await answerCall(s.call.id);
+      s.call = row;
+      if (row.status !== 'accepted') {
+        finish(endedText(row, 'callee'));
+        return;
+      }
+      createPeer();
+      await drainEarly();
+    } catch (error) {
+      toast(callErrorText(error, 'Couldn’t answer the call.'));
+      finish('Call ended');
+    }
+  }, [createPeer, detectCameras, drainEarly, endedText, finish, toast, update]);
+
+  const decline = useCallback(async () => {
+    const s = session.current;
+    if (!s.call) return;
+    const id = s.call.id;
+    finish('Call declined');
+    await declineCall(id).catch(() => undefined);
+  }, [finish]);
+
+  // ------------------------------------------------------------------ in-call controls
+
+  const sendState = useCallback((muted: boolean, cameraOff: boolean) => {
+    const s = session.current;
+    if (s.call && !s.finished) void sendSignal(s.call.id, 'state', { muted, cameraOff }).catch(() => undefined);
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    const current = activeRef.current;
+    if (!current) return;
+    const muted = !current.muted;
+    session.current.local?.getAudioTracks().forEach((track) => (track.enabled = !muted));
+    update({ muted });
+    sendState(muted, current.cameraOff);
+  }, [sendState, update]);
+
+  const toggleCamera = useCallback(() => {
+    const current = activeRef.current;
+    if (!current || current.kind !== 'video') return;
+    const cameraOff = !current.cameraOff;
+    session.current.local?.getVideoTracks().forEach((track) => (track.enabled = !cameraOff));
+    update({ cameraOff });
+    sendState(current.muted, cameraOff);
+  }, [sendState, update]);
+
+  const switchCamera = useCallback(async () => {
+    const s = session.current;
+    const current = activeRef.current;
+    if (!current || current.kind !== 'video' || !s.local) return;
+    const facing = current.facing === 'user' ? 'environment' : 'user';
+    try {
+      const fresh = await navigator.mediaDevices
+        .getUserMedia({ video: { facingMode: { exact: facing }, width: { ideal: 1280 }, height: { ideal: 720 } } })
+        .catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }));
+      const track = fresh.getVideoTracks()[0];
+      if (!track) return;
+      track.enabled = !current.cameraOff;
+      const sender = s.pc?.getSenders().find((item) => item.track?.kind === 'video');
+      await sender?.replaceTrack(track);
+      s.local.getVideoTracks().forEach((old) => {
+        old.stop();
+        s.local!.removeTrack(old);
+      });
+      s.local.addTrack(track);
+      setLocalStream(new MediaStream(s.local.getTracks()));
+      update({ facing });
+    } catch {
+      toast('Couldn’t switch the camera.');
+    }
+  }, [toast, update]);
+
+  // ------------------------------------------------------------------ realtime
+
+  const handlers = useRef({ onIncoming, onCallUpdate, handleSignal });
+  handlers.current = { onIncoming, onCallUpdate, handleSignal };
+
+  useEffect(() => {
+    if (!me) return;
+    const channel = supabase
+      .channel(`calls-${me}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'calls', filter: `callee_id=eq.${me}` }, (payload) => void handlers.current.onIncoming(payload.new as CallRow))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'calls' }, (payload) => void handlers.current.onCallUpdate(payload.new as CallRow))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_signals', filter: `recipient_id=eq.${me}` }, (payload) =>
+        void handlers.current.handleSignal(payload.new as CallSignalRow),
+      )
+      .subscribe((state) => {
+        if (state !== 'SUBSCRIBED') return;
+        // A call that started ringing just before this page opened.
+        void supabase
+          .from('calls')
+          .select('*')
+          .eq('callee_id', me)
+          .eq('status', 'ringing')
+          .gte('created_at', new Date(Date.now() - RING_SECONDS * 1000).toISOString())
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .then(({ data }) => {
+            const row = (data ?? [])[0] as CallRow | undefined;
+            if (row) void handlers.current.onIncoming(row);
+          });
+      });
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [me]);
+
+  // Hang up if the page is closed mid-call; flash the tab title while it rings.
+  useEffect(() => {
+    const onHide = () => {
+      const s = session.current;
+      if (s.call && !s.finished && activeRef.current && activeRef.current.phase !== 'incoming') endCallOnUnload(s.call.id, tokenRef.current);
+    };
+    window.addEventListener('pagehide', onHide);
+    return () => window.removeEventListener('pagehide', onHide);
+  }, []);
+
+  useEffect(() => {
+    if (active?.phase !== 'incoming') return;
+    const original = document.title;
+    let flip = false;
+    const timer = window.setInterval(() => {
+      flip = !flip;
+      document.title = flip ? `📞 ${active.peer?.displayName ?? 'Someone'} is calling…` : original;
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+      document.title = original;
+    };
+  }, [active?.phase, active?.peer?.displayName]);
+
+  const value = useMemo<CallContextValue>(
+    () => ({ active, localStream, remoteStream, start, accept, decline, hangup: () => hangup('hangup'), toggleMute, toggleCamera, switchCamera }),
+    [accept, active, decline, hangup, localStream, remoteStream, start, switchCamera, toggleCamera, toggleMute],
+  );
+
+  return (
+    <CallContext.Provider value={value}>
+      {children}
+      <CallOverlay />
+    </CallContext.Provider>
+  );
+}
+
+export function useCalls() {
+  const value = useContext(CallContext);
+  if (!value) throw new Error('useCalls must be used inside CallProvider');
+  return value;
+}
+
+/** For components that may render outside the provider (returns null there). */
+export function useOptionalCalls() {
+  return useContext(CallContext);
+}

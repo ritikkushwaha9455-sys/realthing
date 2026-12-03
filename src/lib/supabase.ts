@@ -5,6 +5,9 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
+/** Public project address and anon key (already in the browser bundle); used for keep-alive requests. */
+export const SUPABASE_URL: string = supabaseUrl || '';
+export const SUPABASE_ANON_KEY: string = supabaseKey || '';
 
 /** The single Supabase client. Only the public anon key is ever used in the browser. */
 export const supabase = createClient(

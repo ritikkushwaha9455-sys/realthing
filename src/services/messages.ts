@@ -4,14 +4,15 @@ import { R2_UPLOADS, r2Upload } from '../lib/r2';
 import { removePaths, signPaths } from '../lib/storage';
 import { supabase } from '../lib/supabase';
 import { uuid } from '../lib/uuid';
-import type { ChatMessage, ChatReceipt, ConversationSummary, MessagePrivacy } from '../types/models';
+import type { CallInfo, ChatMessage, ChatReceipt, ConversationSummary, MessagePrivacy } from '../types/models';
 
 const CHAT_BUCKET = 'chat-media' as const;
 export const MESSAGE_LIMIT = 2000;
 export const PAGE = 40;
 /** Must match edit_window in supabase/upgrade-messages.sql. */
 export const EDIT_WINDOW_MINUTES = 15;
-const COLUMNS = 'id, conversation_id, sender_id, client_id, body, image_path, reply_to_id, created_at, edited_at, deleted_at';
+// All columns (also works before newer columns, like the call line, exist in the database).
+const COLUMNS = '*';
 
 export interface MessageRow {
   id: string;
@@ -24,6 +25,7 @@ export interface MessageRow {
   edited_at: string | null;
   deleted_at: string | null;
   reply_to_id?: string | null;
+  call?: CallInfo | null;
 }
 
 export const toMessage = (row: MessageRow, imageUrl: string | null = null): ChatMessage => ({
@@ -38,6 +40,7 @@ export const toMessage = (row: MessageRow, imageUrl: string | null = null): Chat
   editedAt: row.edited_at,
   deletedAt: row.deleted_at,
   replyToId: row.reply_to_id ?? null,
+  call: row.call ?? null,
 });
 
 /** Private chat photos are shown through short-lived signed links. */
@@ -244,7 +247,11 @@ export function mergeMessage(list: ChatMessage[], incoming: ChatMessage): ChatMe
   return next.sort((a, b) => (a.status && !b.status ? 1 : !a.status && b.status ? -1 : time(a.createdAt) - time(b.createdAt)));
 }
 
+/** Call lines written by the server ("Missed voice call", "Video call · 2:31", …). */
+export const isCallLine = (body: string | null) => Boolean(body && /^(Missed (voice|video) call|(Voice|Video) call (·|declined))/.test(body));
+
 export function previewText(summary: ConversationSummary, viewerId: string | null) {
+  if (isCallLine(summary.lastBody) && !summary.lastDeleted) return `📞 ${summary.lastBody}`;
   const prefix = summary.lastSenderId && summary.lastSenderId === viewerId ? 'You: ' : '';
   if (summary.lastDeleted) return `${prefix}Message unsent`;
   if (summary.lastBody) return `${prefix}${summary.lastBody}`;
