@@ -76,7 +76,7 @@ export function HomePage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-lg">
       {newCount > 0 && (
-        <div className="pointer-events-none sticky top-20 z-20 -mb-lg flex justify-center">
+        <div className="pointer-events-none sticky top-[68px] z-20 -mb-lg flex justify-center lg:top-20">
           <button type="button" onClick={showNewPosts} className="btn-primary pointer-events-auto px-md py-2 shadow-md">
             <Icon name="arrow_upward" className="text-[18px]" />
             {newCount === 1 ? '1 new post' : `${newCount >= 20 ? '20+' : newCount} new posts`}

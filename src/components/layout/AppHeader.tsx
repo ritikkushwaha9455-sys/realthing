@@ -54,8 +54,12 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-outline-variant bg-surface">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-md min-[360px]:gap-md lg:px-xl">
+    // On phones: a translucent iOS-style bar with a hairline edge that clears the notch.
+    <header
+      className="sticky top-0 z-30 border-b-[0.5px] border-black/15 bg-surface/80 backdrop-blur-xl backdrop-saturate-150 dark:border-white/15 lg:border-b lg:border-outline-variant lg:bg-surface lg:backdrop-blur-none lg:backdrop-saturate-100"
+      style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+    >
+      <div className="mx-auto flex h-[52px] max-w-7xl items-center justify-between gap-2 px-md min-[360px]:gap-md lg:h-16 lg:px-xl">
         <div className="flex items-center gap-lg">
           <div className="flex items-center gap-1 min-[360px]:gap-sm">
             <button
@@ -107,8 +111,8 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
           {user ? (
             <>
               <InstallAppButton compact={isAdmin} />
-              <Link to="/explore" className="chip-btn h-10 w-10 justify-center p-0 lg:hidden" aria-label="Search">
-                <Icon name="search" className="text-[18px]" />
+              <Link to="/explore" className="chip-btn h-10 w-10 justify-center border-transparent bg-transparent p-0 lg:hidden" aria-label="Search">
+                <Icon name="search" className="text-[22px]" />
               </Link>
               <Link to="/messages" className="chip-btn hidden lg:inline-flex" aria-label={`Messages${unreadMessages ? `, ${unreadMessages} unread` : ''}`}>
                 <Icon name="messages" className="text-[18px]" />
@@ -116,12 +120,12 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
                 {unreadMessages > 0 && <span className="badge-count">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
               </Link>
               {isAdmin && (
-                <Link to="/admin" className="chip-btn h-10 w-10 justify-center p-0 lg:hidden" aria-label="Admin dashboard" title="Admin dashboard">
-                  <Icon name="dashboard" className="text-[18px]" />
+                <Link to="/admin" className="chip-btn h-10 w-10 justify-center border-transparent bg-transparent p-0 lg:hidden" aria-label="Admin dashboard" title="Admin dashboard">
+                  <Icon name="dashboard" className="text-[22px]" />
                 </Link>
               )}
-              <Link to="/notifications" className="chip-btn h-10 min-w-10 justify-center p-0 md:h-auto md:px-3 md:py-1.5" aria-label={`Activity${unreadCount ? `, ${unreadCount} new` : ''}`}>
-                <Icon name="notifications" className="text-[18px]" />
+              <Link to="/notifications" className="chip-btn h-10 min-w-10 justify-center p-0 max-lg:border-transparent max-lg:bg-transparent md:h-auto md:px-3 md:py-1.5" aria-label={`Activity${unreadCount ? `, ${unreadCount} new` : ''}`}>
+                <Icon name="notifications" className="text-[22px] lg:text-[18px]" />
                 <span className="hidden md:inline">Activity</span>
                 {unreadCount > 0 && <span className="badge-count absolute -right-1.5 -top-1.5 md:static">{unreadCount > 99 ? '99+' : unreadCount}</span>}
               </Link>
@@ -132,7 +136,7 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
               <Link
                 to="/profile"
                 aria-label="My profile"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-outline-variant transition-opacity duration-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-outline-variant transition-opacity active:opacity-60 lg:h-10 lg:w-10 duration-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <Avatar name={profile?.displayName ?? user.email ?? 'You'} url={profile?.avatarUrl ?? null} className="h-full w-full" />
               </Link>

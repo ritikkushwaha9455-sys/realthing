@@ -1,12 +1,15 @@
 import forms from '@tailwindcss/forms';
 
-// Apple-inspired system font stack (SF Pro on Apple devices, Segoe UI on Windows).
-const systemStack = ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Segoe UI"', 'sans-serif'];
+// Apple-inspired system font stack: SF Pro on Apple devices, Segoe UI on Windows, and Inter
+// (bundled, the closest open font to SF) everywhere else, including the Android app.
+const systemStack = ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"SF Pro Display"', '"Segoe UI"', '"Inter Variable"', 'Inter', 'sans-serif'];
 
 /** Layout and type tokens from the Google Stitch export; colours are a clean black & white palette. */
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: 'class',
+  // Hover styles only on devices that can hover, so taps on phones don't leave buttons "stuck" highlighted.
+  future: { hoverOnlyWhenSupported: true },
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
@@ -93,9 +96,15 @@ export default {
           from: { opacity: '0', transform: 'translateY(8px) scale(0.98)' },
           to: { opacity: '1', transform: 'translateY(0) scale(1)' },
         },
+        // iOS-style sheet: slides up from the bottom edge.
+        'sheet-in': {
+          from: { transform: 'translateY(100%)' },
+          to: { transform: 'translateY(0)' },
+        },
       },
       animation: {
         'surface-in': 'surface-in 280ms cubic-bezier(0.16, 1, 0.3, 1)',
+        'sheet-in': 'sheet-in 420ms cubic-bezier(0.32, 0.72, 0, 1)',
       },
     },
   },

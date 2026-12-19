@@ -12,6 +12,7 @@ import { initPwa } from './lib/pwa';
 import { isSupabaseConfigured } from './lib/supabase';
 import { applyTheme, watchSystemTheme } from './lib/theme';
 import { ConfigMissing } from './pages/ConfigMissing';
+import '@fontsource-variable/inter';
 import './index.css';
 
 applyTheme();

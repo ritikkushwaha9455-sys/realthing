@@ -62,6 +62,15 @@
   html {
     -webkit-text-size-adjust: 100%;
     scroll-padding-top: 5rem;
+    /* No grey flash on tap, like a native iOS app. */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a,
+  button,
+  [role='button'] {
+    /* No double-tap-to-zoom delay on taps. */
+    touch-action: manipulation;
   }
 
   body {
@@ -75,6 +84,16 @@
 
   dialog::backdrop {
     background: rgb(29 29 31 / 0.4);
+  }
+
+  /* Phones and tablets (the app): iOS grouped background, so white cards sit on light grey. */
+  @media (max-width: 1023.98px) {
+    body {
+      background-color: #f2f2f7;
+    }
+    :root.dark body {
+      background-color: #000000;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -96,7 +115,7 @@
 
   /* Buttons */
   .btn {
-    @apply inline-flex items-center justify-center gap-sm rounded-full font-label text-label-lg transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-sm rounded-full font-label text-label-lg transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:opacity-70 disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-primary {
     @apply btn bg-primary px-lg py-3 text-on-primary hover:opacity-90 active:scale-[0.98];
@@ -114,15 +133,16 @@
     @apply btn border border-outline-variant bg-surface px-md py-2 text-on-surface hover:bg-surface-secondary;
   }
   .icon-btn {
-    @apply inline-flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-colors duration-state-change hover:bg-surface-secondary hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary;
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-colors duration-state-change hover:bg-surface-secondary hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:opacity-50;
   }
   .chip-btn {
-    @apply relative inline-flex items-center gap-xs rounded-full border border-outline-variant bg-surface px-3 py-1.5 font-label text-label-md text-on-surface transition-colors duration-state-change hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary;
+    @apply relative inline-flex items-center gap-xs rounded-full border border-outline-variant bg-surface px-3 py-1.5 font-label text-label-md text-on-surface transition-colors duration-state-change hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:opacity-50;
   }
 
   /* Surfaces */
+  /* On phones and tablets (the app): an iOS inset grouped card, no outline or shadow, softer corners. */
   .card {
-    @apply rounded-xl border border-outline-variant bg-surface shadow-sm;
+    @apply rounded-xl border border-outline-variant bg-surface shadow-sm max-lg:rounded-[14px] max-lg:border-transparent max-lg:shadow-none;
   }
   .card-section {
     @apply card flex flex-col gap-md p-lg md:p-xl;
@@ -141,8 +161,9 @@
   .field-error {
     @apply font-body text-body-sm text-error;
   }
+  /* On phones and tablets (the app): a filled iOS text field; 16px text stops iPhones zooming in on focus. */
   .input {
-    @apply w-full rounded border border-outline-variant bg-surface px-md py-3 font-body text-body-md text-on-surface transition-colors duration-state-change placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10 disabled:bg-surface-secondary aria-[invalid=true]:border-error;
+    @apply w-full rounded border border-outline-variant bg-surface px-md py-3 font-body text-body-md text-on-surface transition-colors duration-state-change placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10 disabled:bg-surface-secondary aria-[invalid=true]:border-error max-lg:rounded-[10px] max-lg:border-transparent max-lg:bg-surface-secondary max-lg:text-[16px] max-lg:leading-[22px];
   }
   .input-icon {
     @apply pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[18px] text-on-surface-variant;
