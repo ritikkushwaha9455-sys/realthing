@@ -225,7 +225,8 @@ Setting it up on an existing database: run `supabase/upgrade-admin-dashboard.sql
 - Everything they posted, newest first with the exact date and time: posts and reels (with thumbnails and a type filter), comments (with the post each one is on) and stories (live or expired).
 - Admin actions: edit their profile (name, username, bio, location, private, remove photo), give or remove the blue tick, edit or delete any caption or comment, delete posts, reels and stories, **block login** (they can't log in and are signed out within about an hour; unblock any time) and delete the account.
 - Posts, Reels and Comments pages now show the exact date and time on every row, have **All time** next to the date range, and an **Edit** button.
-- Setup: run `supabase/upgrade-admin-manage.sql` once in the SQL Editor. Tests: `supabase/tests/admin-manage-tests.sql` (31 checks).
+- **History (/admin/history, and a History tab on each person's page):** the database itself records every deleted account (email, name, username, join date, last login and their numbers), post, reel, comment and live story (text, type, likes, poll options, dates, file names), who removed it (an admin, the person themself, someone else, together with the account or post, or the Supabase dashboard) and exactly when. Admin profile, caption and comment edits are recorded with before → after, and login blocks and unblocks too. Searchable, filterable and exportable to CSV. Nobody can delete or change the history from the app (the table has no access rules for anyone; only database functions write to it). Photo and video files are still removed from storage; chats are never recorded.
+- Setup: run `supabase/upgrade-admin-manage.sql` in the SQL Editor (safe to run again; it includes the history). Tests: `supabase/tests/admin-manage-tests.sql` (51 checks).
 
 Reports from the flag button land on the Reports tab.
 

@@ -269,3 +269,81 @@ export async function deleteCommentAsAdmin(commentId: string) {
   const { error } = await supabase.from('comments').delete().eq('id', commentId);
   if (error) throw error;
 }
+
+// ---------------------------------------------------------------------------
+// Permanent history: deleted accounts, posts, reels, comments and live stories,
+// plus admin edits and login blocks. Written by the database itself (triggers),
+// so it can't be skipped, and nobody can delete it from the app.
+// ---------------------------------------------------------------------------
+export type HistoryAction = 'deleted' | 'edited' | 'blocked' | 'unblocked';
+export type HistoryActionFilter = 'all' | 'deleted' | 'edited' | 'blocked';
+export type HistoryTypeFilter = 'all' | 'account' | 'post' | 'reel' | 'comment' | 'story';
+export type HistoryDoneBy = 'admin' | 'owner' | 'other' | 'system' | 'with_account' | 'with_post';
+
+export interface HistoryEntry {
+  id: number;
+  action: HistoryAction;
+  itemType: 'account' | 'post' | 'comment' | 'story';
+  itemId: string | null;
+  ownerId: string | null;
+  ownerHandle: string | null;
+  ownerName: string | null;
+  ownerEmail: string | null;
+  ownerExists: boolean;
+  summary: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  doneBy: string | null;
+  doneByHandle: string | null;
+  doneByKind: HistoryDoneBy;
+  itemCreatedAt: string | null;
+  createdAt: string;
+}
+
+export async function fetchHistory({
+  search = '',
+  action = 'all',
+  type = 'all',
+  owner = null,
+  limit = 30,
+  offset = 0,
+}: { search?: string; action?: HistoryActionFilter; type?: HistoryTypeFilter; owner?: string | null; limit?: number; offset?: number }) {
+  const { data, error } = await supabase.rpc('admin_history_list', {
+    p_search: search || null,
+    p_action: action,
+    p_type: type,
+    p_owner: owner,
+    p_limit: limit,
+    p_offset: offset,
+  });
+  if (error) check(error);
+  const rows = (data ?? []) as {
+    id: number; action: HistoryAction; item_type: HistoryEntry['itemType']; item_id: string | null; owner_id: string | null;
+    owner_handle: string | null; owner_name: string | null; owner_email: string | null; summary: string | null;
+    before_data: Record<string, unknown> | null; after_data: Record<string, unknown> | null; done_by: string | null;
+    done_by_handle: string | null; done_by_kind: HistoryDoneBy; item_created_at: string | null; created_at: string;
+    owner_exists: boolean; total_count: number;
+  }[];
+  return {
+    total: rows.length ? num(rows[0].total_count) : 0,
+    items: rows.map<HistoryEntry>((row) => ({
+      id: num(row.id),
+      action: row.action,
+      itemType: row.item_type,
+      itemId: row.item_id,
+      ownerId: row.owner_id,
+      ownerHandle: row.owner_handle,
+      ownerName: row.owner_name,
+      ownerEmail: row.owner_email,
+      ownerExists: Boolean(row.owner_exists),
+      summary: row.summary ?? '',
+      before: row.before_data,
+      after: row.after_data,
+      doneBy: row.done_by,
+      doneByHandle: row.done_by_handle,
+      doneByKind: row.done_by_kind,
+      itemCreatedAt: row.item_created_at,
+      createdAt: row.created_at,
+    })),
+  };
+}

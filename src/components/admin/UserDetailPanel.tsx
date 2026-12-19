@@ -33,12 +33,13 @@ import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 import { UserName } from '../ui/UserName';
 import { EditTextModal } from './EditTextModal';
+import { HistoryPanel } from './HistoryPanel';
 import { PanelError, Skeleton } from './charts';
 import { Pager } from './Pager';
 import { SignInBadges } from './SignInBadges';
 import { useAdminQuery } from './useAdminQuery';
 
-type Tab = 'posts' | 'comments' | 'stories';
+type Tab = 'posts' | 'comments' | 'stories' | 'history';
 
 const POST_KINDS: [UserPostKind, string][] = [
   ['all', 'All'],
@@ -303,6 +304,7 @@ export function UserDetailPanel({ userId, refreshKey }: { userId: string; refres
           ['posts', `Posts & reels (${formatCount(c.photos + c.reels + c.thoughts + c.songs + c.polls)})`],
           ['comments', `Comments (${formatCount(c.comments)})`],
           ['stories', `Stories (${formatCount(c.stories)})`],
+          ['history', 'History'],
         ] as [Tab, string][]).map(([value, label]) => (
           <button key={value} type="button" role="tab" aria-selected={tab === value} aria-pressed={tab === value} onClick={() => setTab(value)} className="tab-pill">
             {label}
@@ -311,6 +313,7 @@ export function UserDetailPanel({ userId, refreshKey }: { userId: string; refres
       </div>
       {tab === 'posts' && <PostsTab userId={person.id} refreshKey={refreshKey + contentKey} onChanged={() => { setContentKey((k) => k + 1); detail.reload(); }} />}
       {tab === 'comments' && <CommentsTab userId={person.id} refreshKey={refreshKey + contentKey} onChanged={() => { setContentKey((k) => k + 1); detail.reload(); }} />}
+      {tab === 'history' && <HistoryPanel ownerId={person.id} refreshKey={refreshKey + contentKey} />}
       {tab === 'stories' && <StoriesTab userId={person.id} refreshKey={refreshKey + contentKey} onChanged={() => { setContentKey((k) => k + 1); detail.reload(); }} />}
 
       <EditProfileModal open={editing} person={person} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); detail.reload(); }} />

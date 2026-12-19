@@ -4,6 +4,7 @@ import { AdminShell, ADMIN_TITLES, type AdminSection } from '../components/admin
 import { AnalyticsPanel } from '../components/admin/AnalyticsPanel';
 import { ContentPanel } from '../components/admin/ContentPanel';
 import { FollowsPanel } from '../components/admin/FollowsPanel';
+import { HistoryPanel } from '../components/admin/HistoryPanel';
 import { NotificationsAdminPanel } from '../components/admin/NotificationsAdminPanel';
 import { MessagesPanel } from '../components/admin/MessagesPanel';
 import { ModerationPanel } from '../components/admin/ModerationPanel';
@@ -142,6 +143,9 @@ function AdminDashboard({ section, userId }: { section: AdminSection; userId?: s
       break;
     case 'verification':
       panel = <VerificationPanel refreshKey={refreshKey} />;
+      break;
+    case 'history':
+      panel = <HistoryPanel refreshKey={refreshKey} />;
       break;
     case 'settings':
       panel = <SettingsPanel analytics={analytics} refreshKey={refreshKey} />;

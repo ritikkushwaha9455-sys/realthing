@@ -1,4 +1,4 @@
--- Behaviour tests for supabase/upgrade-admin-manage.sql (31 checks). LOCAL throwaway database only, after
+-- Behaviour tests for supabase/upgrade-admin-manage.sql (51 checks). LOCAL throwaway database only, after
 -- local-supabase-stub.sql (plus: alter table auth.users add column phone text, add column banned_until timestamptz;),
 -- schema.sql, upgrade-admin-delete.sql and upgrade-admin-manage.sql. Every line should start with PASS.
 \set ON_ERROR_STOP 1
@@ -85,3 +85,71 @@ reset role;
 insert into public.admins (user_id) values (:C);
 set role authenticated;
 select pg_temp.expect_error('cannot block another admin', $$select public.admin_set_login_blocked('cccccccc-3333-3333-3333-333333333333', true)$$);
+
+-- ===================== History =====================
+reset role;
+\set D '''dddddddd-4444-4444-4444-444444444444'''
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values (:D,'dev@example.com','{"full_name":"Dev","handle":"devv"}', now());
+set role authenticated;
+select pg_temp.act('dddddddd-4444-4444-4444-444444444444');
+insert into public.posts (author_id,type,body) values (:D,'thought','Dev thought to delete');
+insert into public.posts (author_id,type,body) values (:D,'thought','Dev post with comments');
+select pg_temp.check('poll created', public.create_poll('Tea or coffee?', array['Tea','Coffee']) is not null);
+insert into public.stories (author_id, kind, background) values (:D, 'text', '#333333');
+insert into public.posts (author_id,type,body,media_path) values (:D,'reel','Dev reel','dddddddd-4444-4444-4444-444444444444/r.mp4');
+select pg_temp.act('cccccccc-3333-3333-3333-333333333333');
+insert into public.comments (post_id, author_id, body) select id, :C, 'Cara comments on Dev' from public.posts where body = 'Dev post with comments';
+insert into public.comments (post_id, author_id, body) select id, :C, 'Cara second comment' from public.posts where body = 'Dev post with comments';
+
+-- the owner deletes their own post and their live story
+select pg_temp.act('dddddddd-4444-4444-4444-444444444444');
+delete from public.posts where body = 'Dev thought to delete';
+delete from public.stories where author_id = :D;
+-- the post owner removes someone else's comment on their post
+delete from public.comments where body = 'Cara second comment';
+-- the poll is deleted (its options are kept in the record)
+delete from public.posts where body = 'Tea or coffee?';
+-- deleting a post also removes the comments on it
+delete from public.posts where body = 'Dev post with comments';
+
+select pg_temp.expect_error('non-admin cannot read history', $$select * from public.admin_history_list()$$);
+select pg_temp.expect_error('nobody reads the history table directly', $$select * from public.admin_history$$);
+select pg_temp.expect_error('nobody can delete history', $$delete from public.admin_history$$);
+
+select pg_temp.act('aaaaaaaa-1111-1111-1111-111111111111');
+select pg_temp.check('owner deleting own post recorded as owner', exists (select 1 from public.admin_history_list() where item_type='post' and summary='Dev thought to delete' and done_by_kind='owner' and owner_handle='devv' and done_by_handle='devv'));
+select pg_temp.check('live story deletion recorded', exists (select 1 from public.admin_history_list(p_type=>'story') where owner_handle='devv' and done_by_kind='owner'));
+select pg_temp.check('post owner removing a comment recorded as other', exists (select 1 from public.admin_history_list(p_type=>'comment') where summary='Cara second comment' and done_by_kind='other' and owner_handle='cara' and done_by_handle='devv'));
+select pg_temp.check('poll options kept in the record', exists (select 1 from public.admin_history_list() where summary='Tea or coffee?' and jsonb_array_length(before_data->'poll_options')=2));
+select pg_temp.check('comments removed with their post', exists (select 1 from public.admin_history_list(p_type=>'comment') where summary='Cara comments on Dev' and done_by_kind='with_post' and before_data->>'post_owner' is null));
+
+-- admin deletes a comment and a whole account
+delete from public.comments where body = 'Edited comment';
+select pg_temp.check('admin deleting a comment recorded as admin', exists (select 1 from public.admin_history_list(p_type=>'comment') where summary='Edited comment' and done_by_kind='admin' and done_by_handle='owner'));
+select public.admin_delete_account(:D);
+select pg_temp.check('deleted account recorded with email and counts', exists (select 1 from public.admin_history_list(p_type=>'account', p_action=>'deleted') where owner_email='dev@example.com' and owner_handle='devv' and (before_data->>'reels')::int=1 and done_by_kind='admin' and not owner_exists));
+select pg_temp.check('their reel recorded as removed with the account (name filled in)', exists (select 1 from public.admin_history_list(p_type=>'reel') where summary='Dev reel' and done_by_kind='with_account' and owner_handle='devv' and owner_email='dev@example.com'));
+select pg_temp.check('search by email finds everything of that person', (select count(*) >= 6 from public.admin_history_list(p_search=>'dev@example.com')));
+select pg_temp.check('history of one person', (select count(*) >= 6 and bool_and(owner_id = 'dddddddd-4444-4444-4444-444444444444') from public.admin_history_list(p_owner=>'dddddddd-4444-4444-4444-444444444444')));
+
+-- edits and blocks
+select public.admin_update_profile(:C, 'Cara New', 'cara', '', '', false);
+select public.admin_update_profile(:C, 'Cara New', 'cara', '', '', false);
+select pg_temp.check('profile edit recorded once with before and after', (select count(*) = 1 from public.admin_history_list(p_action=>'edited', p_type=>'account') where before_data->>'name'='Cara' and after_data->>'name'='Cara New'));
+select public.admin_update_post((select id from public.posts where body='Cara post'), 'Cara post (fixed)');
+select pg_temp.check('caption edit recorded', exists (select 1 from public.admin_history_list(p_action=>'edited', p_type=>'post') where before_data->>'text'='Cara post' and after_data->>'text'='Cara post (fixed)'));
+reset role; delete from public.admins where user_id = :C; set role authenticated;
+select pg_temp.act('aaaaaaaa-1111-1111-1111-111111111111');
+select public.admin_set_login_blocked(:C, true);
+select public.admin_set_login_blocked(:C, true);
+select public.admin_set_login_blocked(:C, false);
+select pg_temp.check('block recorded once, unblock recorded', (select count(*) filter (where action='blocked') = 1 and count(*) filter (where action='unblocked') = 1 from public.admin_history_list(p_action=>'blocked', p_owner=>'cccccccc-3333-3333-3333-333333333333')));
+select pg_temp.check('newest first', (select bool_and(ok) from (select created_at >= lead(created_at) over (order by created_at desc, id desc) or lead(created_at) over (order by created_at desc, id desc) is null as ok from public.admin_history_list()) s));
+-- expired stories that get cleaned up are not recorded
+reset role;
+insert into public.stories (author_id, kind, background) values (:C, 'text', '#444444');
+update public.stories set expires_at = now() - interval '1 hour' where author_id = :C;
+delete from public.stories where author_id = :C;
+select pg_temp.check('expired story clean-up not recorded', not exists (select 1 from public.admin_history where item_type='story' and owner_id = :C));
+select pg_temp.act('');
+select pg_temp.check('deleting from the Supabase dashboard is recorded as system', (select public.history_kind(:C) = 'system'));
