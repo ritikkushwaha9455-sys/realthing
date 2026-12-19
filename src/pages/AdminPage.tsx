@@ -42,7 +42,7 @@ export function AdminPage() {
 
   if (loading || !adminChecked) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-surface">
+      <div className="admin-theme flex min-h-dvh items-center justify-center bg-surface-container-low">
         <Icon name="progress_activity" className="animate-spin text-[28px] text-on-surface-variant" />
         <span className="sr-only">Loading…</span>
       </div>
@@ -50,7 +50,7 @@ export function AdminPage() {
   }
   if (!isAdmin) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-surface px-md">
+      <div className="admin-theme flex min-h-dvh items-center justify-center bg-surface-container-low px-md">
         <section className="card flex max-w-md flex-col items-center gap-md p-xl text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-secondary">
             <Icon name="shield_person" className="text-[24px] text-on-surface" />

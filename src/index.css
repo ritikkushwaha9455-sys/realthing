@@ -58,6 +58,58 @@
   }
 }
 
+/* Admin dashboard theme: violet + Instagram-style pink/orange accents, soft lavender surfaces.
+   Applied by wrapping the admin pages in .admin-theme, so the social app keeps its own look. */
+@layer base {
+  .admin-theme {
+    --c-primary: 109 74 255;
+    --c-on-primary: 255 255 255;
+    --c-accent: 109 74 255;
+    --c-on-accent: 255 255 255;
+    --c-surface: 255 255 255;
+    --c-on-surface: 26 21 48;
+    --c-surface-secondary: 243 240 255;
+    --c-surface-container-low: 246 244 252;
+    --c-surface-container: 238 234 252;
+    --c-on-surface-variant: 102 96 128;
+    --c-outline: 219 212 242;
+    --c-outline-variant: 235 231 248;
+  }
+  .dark .admin-theme {
+    --c-primary: 157 133 255;
+    --c-on-primary: 18 12 40;
+    --c-accent: 157 133 255;
+    --c-on-accent: 18 12 40;
+    --c-surface: 27 22 44;
+    --c-on-surface: 242 239 255;
+    --c-surface-secondary: 39 33 63;
+    --c-surface-container-low: 15 12 27;
+    --c-surface-container: 39 33 63;
+    --c-on-surface-variant: 168 161 198;
+    --c-outline: 66 58 98;
+    --c-outline-variant: 45 39 72;
+  }
+}
+
+@layer components {
+  .admin-theme .card {
+    border-radius: 20px;
+    border-color: rgb(var(--c-outline-variant));
+    box-shadow: 0 1px 2px rgb(40 24 120 / 0.04), 0 14px 34px -20px rgb(76 52 180 / 0.3);
+  }
+  .dark .admin-theme .card {
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 16px 36px -22px rgb(0 0 0 / 0.7);
+  }
+  /* Instagram-style brand gradient for the logo mark and highlights. */
+  .admin-brand-gradient {
+    background-image: linear-gradient(135deg, #feda75 0%, #fa7e1e 24%, #d62976 52%, #962fbf 76%, #4f5bd5 100%);
+  }
+  .admin-eyebrow {
+    @apply font-label text-[12px] uppercase tracking-[0.08em] text-on-surface-variant;
+  }
+}
+
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;

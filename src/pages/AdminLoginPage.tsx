@@ -136,10 +136,14 @@ export function AdminLoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface-container-low">
-      <header className="flex h-14 items-center justify-between border-b border-outline-variant bg-surface px-md lg:px-lg">
-        <span className="flex items-center gap-xs font-headline text-title-lg text-on-surface">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary font-headline text-[15px] text-on-primary">R</span>
+    <div className="admin-theme relative flex min-h-dvh flex-col overflow-hidden bg-surface-container-low">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(40rem_26rem_at_85%_0%,rgba(214,41,118,0.16),transparent_65%),radial-gradient(44rem_30rem_at_10%_100%,rgba(109,74,255,0.18),transparent_65%)]"
+      />
+      <header className="relative flex h-16 items-center justify-between px-md lg:px-lg">
+        <span className="flex items-center gap-sm font-headline text-title-lg text-on-surface">
+          <span className="admin-brand-gradient flex h-9 w-9 items-center justify-center rounded-xl font-headline text-[17px] text-white shadow-[0_6px_16px_-6px_rgba(214,41,118,0.6)]">R</span>
           <span>Realfeed <span className="font-body text-body-md text-on-surface-variant">Admin</span></span>
         </span>
         <Link to="/" className="inline-flex items-center gap-1 font-body text-body-sm text-on-surface-variant hover:text-on-surface">
@@ -148,11 +152,11 @@ export function AdminLoginPage() {
         </Link>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-md py-xl">
+      <main className="relative flex flex-1 items-center justify-center px-md py-xl">
         <section className="card flex w-full max-w-[420px] flex-col gap-lg p-lg sm:p-xl" aria-labelledby="admin-login-title">
           <div className="flex flex-col items-center gap-xs text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-secondary">
-              <Icon name="dashboard" className="text-[24px] text-on-surface" />
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#6D4AFF,#D6246E)] text-white shadow-[0_10px_24px_-10px_rgba(109,74,255,0.8)]">
+              <Icon name="dashboard" className="text-[22px]" />
             </span>
             <h1 id="admin-login-title" className="mt-xs font-headline text-headline-md text-on-surface">Admin dashboard</h1>
             <p className="font-body text-body-md text-on-surface-variant">Sign in to manage users, posts, reports and settings.</p>

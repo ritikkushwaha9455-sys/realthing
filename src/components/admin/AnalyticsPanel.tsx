@@ -1,5 +1,4 @@
 import { downloadCsv } from '../../lib/csv';
-import { formatCount } from '../../lib/format';
 import { fetchAdminTraffic, formatBytes, type AdminAnalytics, type DateRange } from '../../services/admin';
 import { Icon } from '../ui/Icon';
 import { BarList, DayBars, PanelError, SectionTitle, StatTile, TwoLines } from './charts';
@@ -56,7 +55,7 @@ export function AnalyticsPanel({ analytics, range, refreshKey }: { analytics: Ad
       <SectionTitle>People</SectionTitle>
       <div className="grid grid-cols-1 gap-md md:grid-cols-2">
         <DayBars loading={loading} title="Daily new users" data={series((d) => d.newUsers)} />
-        <DayBars loading={loading} title="Daily active people" data={series((d) => d.active)} totalLabel={() => `${formatCount(a?.range.active ?? 0)} different people`} />
+        <DayBars loading={loading} title="Daily active people" data={series((d) => d.active)} headline={a?.range.active ?? 0} totalLabel={() => 'different people in this range'} />
       </div>
       <TwoLines
         loading={loading}
