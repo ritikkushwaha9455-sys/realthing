@@ -12,7 +12,7 @@ const SIDEBAR_ITEMS = SIDEBAR_ORDER.map((value) => FEED_FILTERS.find((item) => i
 import { Icon } from '../ui/Icon';
 
 export function Sidebar({ open }: { open: boolean }) {
-  const { user, isAdmin, signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const { unreadCount } = useNotifications();
   const { unread: unreadMessages } = useMessages();
   const { openComposer } = useComposer();
@@ -74,12 +74,6 @@ export function Sidebar({ open }: { open: boolean }) {
               <Icon name="settings" className="text-[19px]" />
               Settings
             </NavLink>
-            {isAdmin && (
-              <NavLink to="/admin/dashboard" className="nav-item-quiet">
-                <Icon name="dashboard" className="text-[19px]" />
-                Dashboard
-              </NavLink>
-            )}
             <button type="button" onClick={logOut} className="nav-item-quiet font-label text-label-lg text-accent">
               <Icon name="logout" className="text-[19px]" />
               Log out
