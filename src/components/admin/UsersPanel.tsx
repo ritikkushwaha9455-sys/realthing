@@ -201,9 +201,9 @@ export function UsersPanel({ refreshKey }: { refreshKey: number }) {
               {users.map((user) => (
                 <li key={user.id} className="flex flex-col gap-xs p-md">
                   <div className="flex items-center gap-sm">
-                    <Link to={`/u/${user.handle}`} className="shrink-0"><Avatar name={user.displayName} url={user.avatarUrl} /></Link>
+                    <Link to={`/admin/users/${user.id}`} className="shrink-0"><Avatar name={user.displayName} url={user.avatarUrl} /></Link>
                     <div className="min-w-0 flex-1">
-                      <Link to={`/u/${user.handle}`} className="block hover:underline"><UserName user={user} className="font-label text-label-lg text-on-surface" /></Link>
+                      <Link to={`/admin/users/${user.id}`} className="block hover:underline"><UserName user={user} className="font-label text-label-lg text-on-surface" /></Link>
                       <p className="truncate font-body text-body-sm text-on-surface-variant">{user.displayName}{showEmails && user.email ? ` · ${user.email}` : ''}</p>
                     </div>
                     <button type="button" onClick={() => setTickFor(user)} className="pill-outline min-h-[36px] px-2.5 py-1.5 text-label-sm">{user.isVerified ? 'Remove tick' : 'Give tick'}</button>
@@ -218,8 +218,12 @@ export function UsersPanel({ refreshKey }: { refreshKey: number }) {
                     {formatCount(user.postCount)} posts · {formatCount(user.followers)} followers · {formatCount(user.following)} following
                   </p>
                   <p className="flex flex-wrap items-center gap-xs font-body text-body-sm text-on-surface-variant">
-                    Joined {timeAgo(user.createdAt)} · last login {user.lastSignInAt ? timeAgo(user.lastSignInAt) : 'never'} <SignInBadges providers={user.providers} />
+                    Joined {exactTime(user.createdAt)} · last login {user.lastSignInAt ? exactTime(user.lastSignInAt) : 'never'} <SignInBadges providers={user.providers} />
                   </p>
+                  <Link to={`/admin/users/${user.id}`} className="pill-outline min-h-[36px] self-start px-2.5 py-1.5 text-label-sm">
+                    Manage: posts, comments, edit
+                    <Icon name="chevron_right" className="text-[16px]" />
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -241,26 +245,32 @@ export function UsersPanel({ refreshKey }: { refreshKey: number }) {
                         <div className="flex items-center gap-sm">
                           <Avatar name={user.displayName} url={user.avatarUrl} />
                           <div className="min-w-0">
-                            <Link to={`/u/${user.handle}`} className="hover:underline"><UserName user={user} className="font-label text-label-lg text-on-surface" /></Link>
+                            <Link to={`/admin/users/${user.id}`} className="hover:underline"><UserName user={user} className="font-label text-label-lg text-on-surface" /></Link>
                             <p className="max-w-[16rem] truncate text-on-surface-variant">{user.displayName}</p>
                             {showEmails && user.email && <p className="max-w-[16rem] truncate text-on-surface-variant">{user.email}</p>}
                           </div>
                         </div>
                       </td>
-                      <td className="whitespace-nowrap px-md py-sm text-on-surface" title={exactTime(user.createdAt)}>{new Date(user.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                      <td className="whitespace-nowrap px-md py-sm text-on-surface">
+                        <span className="flex flex-col">
+                          <span>{new Date(user.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                          <span className="text-on-surface-variant">{new Date(user.createdAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</span>
+                        </span>
+                      </td>
                       <td className="px-md py-sm"><Pills user={user} /></td>
                       <td className="px-md py-sm tabular-nums text-on-surface">{formatCount(user.postCount)}</td>
                       <td className="px-md py-sm tabular-nums text-on-surface">{formatCount(user.followers)}</td>
                       <td className="px-md py-sm tabular-nums text-on-surface">{formatCount(user.following)}</td>
                       <td className="whitespace-nowrap px-md py-sm">
                         <span className="flex flex-col gap-1">
-                          <span className="text-on-surface" title={user.lastSignInAt ? exactTime(user.lastSignInAt) : undefined}>{user.lastSignInAt ? timeAgo(user.lastSignInAt) : 'Never'}</span>
+                          <span className="text-on-surface">{user.lastSignInAt ? exactTime(user.lastSignInAt) : 'Never'}</span>
+                          {user.lastSignInAt && <span className="text-on-surface-variant">{timeAgo(user.lastSignInAt)}</span>}
                           <SignInBadges providers={user.providers} />
                         </span>
                       </td>
                       <td className="px-md py-sm">
                         <div className="flex justify-end gap-xs">
-                          <Link to={`/u/${user.handle}`} className="pill-outline min-h-[36px] px-2.5 py-1.5 text-label-sm">View</Link>
+                          <Link to={`/admin/users/${user.id}`} className="btn-primary min-h-[36px] whitespace-nowrap px-3 py-1.5 text-label-sm">Manage</Link>
                           <button type="button" onClick={() => setTickFor(user)} className="pill-outline whitespace-nowrap min-h-[36px] px-2.5 py-1.5 text-label-sm">
                             {user.isVerified ? 'Remove tick' : 'Give tick'}
                           </button>

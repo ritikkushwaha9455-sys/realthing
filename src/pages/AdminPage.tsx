@@ -12,6 +12,7 @@ import { SettingsPanel } from '../components/admin/SettingsPanel';
 import { StoriesPanel } from '../components/admin/StoriesPanel';
 import { UsagePanel } from '../components/admin/UsagePanel';
 import { useAdminQuery } from '../components/admin/useAdminQuery';
+import { UserDetailPanel } from '../components/admin/UserDetailPanel';
 import { UsersPanel } from '../components/admin/UsersPanel';
 import { VerificationPanel } from '../components/admin/VerificationPanel';
 import { Icon } from '../components/ui/Icon';
@@ -25,7 +26,9 @@ const LEGACY_TABS: Record<string, AdminSection> = { users: 'users', reports: 're
 export function AdminPage() {
   usePageMeta('Admin · Realfeed');
   const { isAdmin, adminChecked, loading, signOut } = useAuth();
-  const { section } = useParams();
+  const { section: sectionParam, userId } = useParams();
+  // /admin/users/:userId is one person's page inside the Users section.
+  const section = userId ? 'users' : sectionParam;
   const [params] = useSearchParams();
   const { search } = useLocation();
   const navigate = useNavigate();
@@ -69,10 +72,10 @@ export function AdminPage() {
       </div>
     );
   }
-  return <AdminDashboard section={section === 'dashboard' ? 'overview' : (section as AdminSection)} />;
+  return <AdminDashboard section={section === 'dashboard' ? 'overview' : (section as AdminSection)} userId={userId} />;
 }
 
-function AdminDashboard({ section }: { section: AdminSection }) {
+function AdminDashboard({ section, userId }: { section: AdminSection; userId?: string }) {
   const [params, setParams] = useSearchParams();
   const range = rangeFor((params.get('range') as RangeKey | null) ?? '7d', params.get('from'), params.get('to'));
   const [refreshKey, setRefreshKey] = useState(0);
@@ -112,7 +115,7 @@ function AdminDashboard({ section }: { section: AdminSection }) {
       panel = <AnalyticsPanel analytics={analytics} range={range} refreshKey={refreshKey} />;
       break;
     case 'users':
-      panel = <UsersPanel refreshKey={refreshKey} />;
+      panel = userId ? <UserDetailPanel key={userId} userId={userId} refreshKey={refreshKey} /> : <UsersPanel refreshKey={refreshKey} />;
       break;
     case 'posts':
     case 'reels':
@@ -150,6 +153,7 @@ function AdminDashboard({ section }: { section: AdminSection }) {
   return (
     <AdminShell
       section={section}
+      title={userId ? 'User details' : undefined}
       range={range}
       onRangeChange={changeRange}
       onRefresh={() => {

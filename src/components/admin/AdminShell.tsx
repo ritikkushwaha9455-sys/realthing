@@ -56,6 +56,8 @@ export const RANGED_SECTIONS: AdminSection[] = ['overview', 'analytics', 'posts'
 
 interface AdminShellProps {
   section: AdminSection;
+  /** Replaces the section name as the page heading (e.g. on one person's page). */
+  title?: string;
   range: DateRange;
   onRangeChange: (next: DateRange) => void;
   onRefresh: () => void;
@@ -158,7 +160,7 @@ function RangeControl({ range, onChange }: { range: DateRange; onChange: (next: 
 }
 
 /** Admin layout: its own top bar and sidebar (a drawer on phones), separate from the social app's layout. */
-export function AdminShell({ section, range, onRangeChange, onRefresh, refreshing, updatedAt, badges, children }: AdminShellProps) {
+export function AdminShell({ section, title, range, onRangeChange, onRefresh, refreshing, updatedAt, badges, children }: AdminShellProps) {
   const { profile, user, signOut } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -273,12 +275,12 @@ export function AdminShell({ section, range, onRangeChange, onRefresh, refreshin
           <div className="mx-auto flex max-w-6xl flex-col gap-lg">
             <div className="flex flex-col gap-sm">
               <div className="flex flex-wrap items-end justify-between gap-sm">
-                <h1 className="font-headline text-headline-lg-mobile text-on-surface md:text-headline-lg">{ADMIN_TITLES[section]}</h1>
+                <h1 className="font-headline text-headline-lg-mobile text-on-surface md:text-headline-lg">{title ?? ADMIN_TITLES[section]}</h1>
                 <span className="font-body text-body-sm text-on-surface-variant">
                   Updated {updatedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
                 </span>
               </div>
-              {RANGED_SECTIONS.includes(section) && <RangeControl range={range} onChange={onRangeChange} />}
+              {RANGED_SECTIONS.includes(section) && !title && <RangeControl range={range} onChange={onRangeChange} />}
             </div>
             {children}
           </div>

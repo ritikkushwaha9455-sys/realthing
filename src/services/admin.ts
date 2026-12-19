@@ -552,10 +552,11 @@ export interface ContentItem {
   replies: number;
   postId: string;
   paths: (string | null)[];
-  author: { handle: string; displayName: string; avatarUrl: string | null; isVerified: boolean };
+  author: { id?: string; handle: string; displayName: string; avatarUrl: string | null; isVerified: boolean };
 }
 
 interface AuthorRow {
+  id?: string;
   handle: string;
   display_name: string;
   avatar_url: string | null;
@@ -583,7 +584,7 @@ export async function fetchContent({
   if (kind === 'comments') {
     let query = supabase
       .from('comments')
-      .select('id, body, created_at, post_id, author:profiles!comments_author_id_fkey ( handle, display_name, avatar_url, is_verified )', { count: 'exact' })
+      .select('id, body, created_at, post_id, author:profiles!comments_author_id_fkey ( id, handle, display_name, avatar_url, is_verified )', { count: 'exact' })
       .gte('created_at', start)
       .lt('created_at', end);
     if (term) query = query.ilike('body', `%${term}%`);
@@ -608,7 +609,7 @@ export async function fetchContent({
   }
   let query = supabase
     .from('posts')
-    .select('id, type, body, created_at, like_count, comment_count, media_path, audio_path, poster_path, author:profiles!posts_author_id_fkey ( handle, display_name, avatar_url, is_verified )', { count: 'exact' })
+    .select('id, type, body, created_at, like_count, comment_count, media_path, audio_path, poster_path, author:profiles!posts_author_id_fkey ( id, handle, display_name, avatar_url, is_verified )', { count: 'exact' })
     .gte('created_at', start)
     .lt('created_at', end);
   query = kind === 'reels' ? query.eq('type', 'reel') : query.neq('type', 'reel');
@@ -638,7 +639,7 @@ export async function fetchContent({
 }
 
 function toAuthor(row: AuthorRow | null) {
-  return { handle: row?.handle ?? 'unknown', displayName: row?.display_name ?? 'Unknown', avatarUrl: row?.avatar_url ?? null, isVerified: Boolean(row?.is_verified) };
+  return { id: row?.id, handle: row?.handle ?? 'unknown', displayName: row?.display_name ?? 'Unknown', avatarUrl: row?.avatar_url ?? null, isVerified: Boolean(row?.is_verified) };
 }
 
 export async function deleteContent(item: ContentItem) {

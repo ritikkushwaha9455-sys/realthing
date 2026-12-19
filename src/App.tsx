@@ -70,6 +70,7 @@ export function App() {
         <Route element={<RequireAuth loginPath="/admin/login" />}>
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/:section" element={<AdminPage />} />
+          <Route path="/admin/users/:userId" element={<AdminPage />} />
         </Route>
 
         <Route element={<AppLayout />}>

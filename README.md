@@ -218,6 +218,15 @@ Invoke-RestMethod -Method Post -Uri "https://YOUR-PROJECT-REF.supabase.co/functi
 
 Setting it up on an existing database: run `supabase/upgrade-admin-dashboard.sql` once in the SQL Editor (it also makes the first account an admin if there is none yet).
 
+**One person’s page (`/admin/users/<id>`)** — open it with **Manage** on the Users page, or by tapping someone's name in Posts, Reels or Comments:
+
+- Account: name, @username, email, sign-in method, exact join time, last login, email confirmed, verified on, user ID (with copy buttons).
+- Numbers: photos, reels, thoughts, songs, polls, stories, comments, likes received and given, followers, following, messages sent (a count only; chats stay private).
+- Everything they posted, newest first with the exact date and time: posts and reels (with thumbnails and a type filter), comments (with the post each one is on) and stories (live or expired).
+- Admin actions: edit their profile (name, username, bio, location, private, remove photo), give or remove the blue tick, edit or delete any caption or comment, delete posts, reels and stories, **block login** (they can't log in and are signed out within about an hour; unblock any time) and delete the account.
+- Posts, Reels and Comments pages now show the exact date and time on every row, have **All time** next to the date range, and an **Edit** button.
+- Setup: run `supabase/upgrade-admin-manage.sql` once in the SQL Editor. Tests: `supabase/tests/admin-manage-tests.sql` (31 checks).
+
 Reports from the flag button land on the Reports tab.
 
 - Make yourself a moderator: sign up on the site, then run `npm run setup:supabase` and enter your handle at the last step. Or in the Supabase SQL Editor:

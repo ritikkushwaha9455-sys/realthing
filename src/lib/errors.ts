@@ -5,6 +5,7 @@ interface MaybeError {
 }
 
 const AUTH_MESSAGES: Record<string, string> = {
+  user_banned: 'This account has been blocked by Realfeed. Contact support if you think this is a mistake.',
   invalid_credentials: 'That email and password don’t match. Try again or reset your password.',
   email_not_confirmed: 'Confirm your email first. We’ve sent you a new code.',
   user_already_exists: 'An account with this email already exists. Log in instead.',
