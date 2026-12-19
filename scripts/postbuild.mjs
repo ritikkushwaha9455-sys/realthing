@@ -24,6 +24,8 @@ const ROUTES = [
   { path: 'settings', title: 'Settings · realfeed.', description: 'Manage your identity, privacy, and how realfeed. feels.', noindex: true },
   { path: 'notifications', title: 'Activity · realfeed.', description: 'Likes, replies, follows and follow requests.', noindex: true },
   { path: 'admin', title: 'Dashboard · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },
+  { path: 'admin/login', title: 'Admin login · Realfeed', description: 'Sign in to the Realfeed admin dashboard.', noindex: true },
+  { path: 'admin/dashboard', title: 'Dashboard · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },
   { path: 'admin/analytics', title: 'Admin · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },
   { path: 'admin/users', title: 'Admin · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },
   { path: 'admin/posts', title: 'Admin · realfeed.', description: 'Realfeed admin dashboard.', noindex: true },

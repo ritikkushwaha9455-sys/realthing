@@ -11,6 +11,7 @@ import { ProfilePage } from './pages/ProfilePage';
 
 // Home, Log in and Profile are in the first download; every other screen loads the first time it is opened.
 const AdminPage = lazyPage(() => import('./pages/AdminPage'), 'AdminPage');
+const AdminLoginPage = lazyPage(() => import('./pages/AdminLoginPage'), 'AdminLoginPage');
 const ExplorePage = lazyPage(() => import('./pages/ExplorePage'), 'ExplorePage');
 const ForgotPasswordPage = lazyPage(() => import('./pages/ForgotPasswordPage'), 'ForgotPasswordPage');
 const GuidelinesPage = lazyPage(() => import('./pages/GuidelinesPage'), 'GuidelinesPage');
@@ -64,8 +65,9 @@ export function App() {
         <Route path="/verify" element={<VerifyPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
-        {/* Admin dashboard has its own layout, separate from the social app. */}
-        <Route element={<RequireAuth />}>
+        {/* Admin dashboard has its own login and layout, separate from the social app. */}
+        <Route path="/admin/login" element={<AdminLoginPage />} />
+        <Route element={<RequireAuth loginPath="/admin/login" />}>
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/:section" element={<AdminPage />} />
         </Route>

@@ -3,13 +3,13 @@ import { useAuth } from '../../context/AuthContext';
 import { LoadingCard, StatusCard } from '../ui/StatusCard';
 
 /** Pages inside this route need a logged-in user with a loaded profile. */
-export function RequireAuth() {
+export function RequireAuth({ loginPath = '/login' }: { loginPath?: string }) {
   const { user, loading, profileError, reloadProfile } = useAuth();
   const location = useLocation();
 
   if (loading) return <LoadingCard />;
   if (!user) {
-    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`} replace />;
+    return <Navigate to={`${loginPath}?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`} replace />;
   }
   if (profileError) {
     return (

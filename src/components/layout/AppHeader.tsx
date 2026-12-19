@@ -120,7 +120,7 @@ export function AppHeader({ menuOpen, onToggleMenu }: AppHeaderProps) {
                 {unreadMessages > 0 && <span className="badge-count">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
               </Link>
               {isAdmin && (
-                <Link to="/admin" className="chip-btn h-10 w-10 justify-center border-transparent bg-transparent p-0 lg:hidden" aria-label="Admin dashboard" title="Admin dashboard">
+                <Link to="/admin/dashboard" className="chip-btn h-10 w-10 justify-center border-transparent bg-transparent p-0 lg:hidden" aria-label="Admin dashboard" title="Admin dashboard">
                   <Icon name="dashboard" className="text-[22px]" />
                 </Link>
               )}

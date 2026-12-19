@@ -76,7 +76,7 @@ function Nav({ section, badges, onNavigate }: { section: AdminSection; badges: A
             return (
               <NavLink
                 key={item.id}
-                to={item.id === 'overview' ? '/admin' : `/admin/${item.id}`}
+                to={item.id === 'overview' ? '/admin/dashboard' : `/admin/${item.id}`}
                 end
                 onClick={onNavigate}
                 aria-current={section === item.id ? 'page' : undefined}
@@ -159,7 +159,7 @@ function RangeControl({ range, onChange }: { range: DateRange; onChange: (next: 
 
 /** Admin layout: its own top bar and sidebar (a drawer on phones), separate from the social app's layout. */
 export function AdminShell({ section, range, onRangeChange, onRefresh, refreshing, updatedAt, badges, children }: AdminShellProps) {
-  const { profile, user } = useAuth();
+  const { profile, user, signOut } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [drawer, setDrawer] = useState(false);
@@ -178,6 +178,11 @@ export function AdminShell({ section, range, onRangeChange, onRefresh, refreshin
     };
   }, [drawer]);
 
+  async function logOut() {
+    await signOut();
+    navigate('/admin/login', { replace: true });
+  }
+
   function submitSearch(event: FormEvent) {
     event.preventDefault();
     const term = search.trim();
@@ -191,7 +196,7 @@ export function AdminShell({ section, range, onRangeChange, onRefresh, refreshin
           <button type="button" onClick={() => setDrawer(true)} aria-label="Open admin menu" aria-expanded={drawer} className="icon-btn h-10 w-10 shrink-0 text-on-surface lg:hidden">
             <Icon name="menu" className="text-[22px]" />
           </button>
-          <Link to="/admin" className="flex shrink-0 items-center gap-xs font-headline text-title-lg text-on-surface">
+          <Link to="/admin/dashboard" className="flex shrink-0 items-center gap-xs font-headline text-title-lg text-on-surface">
             <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary font-headline text-[15px] text-on-primary">R</span>
             <span><span className="hidden min-[400px]:inline">Realfeed </span><span className="font-body text-body-md text-on-surface-variant">Admin</span></span>
           </Link>
@@ -223,13 +228,22 @@ export function AdminShell({ section, range, onRangeChange, onRefresh, refreshin
             <Link to="/profile" aria-label="Your profile" className="inline-flex h-10 w-10 shrink-0 overflow-hidden rounded-full border border-outline-variant">
               <Avatar name={profile?.displayName ?? user?.email ?? 'Admin'} url={profile?.avatarUrl ?? null} className="h-full w-full" />
             </Link>
+            <button type="button" onClick={() => void logOut()} className="icon-btn hidden text-on-surface sm:inline-flex" aria-label="Sign out" title="Sign out">
+              <Icon name="logout" className="text-[20px]" />
+            </button>
           </div>
         </div>
       </header>
 
       <div className="flex">
         <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-60 shrink-0 overflow-y-auto border-r border-outline-variant bg-surface p-md lg:block">
-          <Nav section={section} badges={badges} />
+          <div className="flex min-h-full flex-col gap-md">
+            <Nav section={section} badges={badges} />
+            <button type="button" onClick={() => void logOut()} className="mt-auto flex items-center gap-sm rounded-md px-sm py-2 text-left font-body text-body-md text-on-surface-variant hover:bg-surface-secondary hover:text-on-surface">
+              <Icon name="logout" className="text-[18px]" />
+              Sign out
+            </button>
+          </div>
         </aside>
 
         {drawer && (
@@ -247,6 +261,10 @@ export function AdminShell({ section, range, onRangeChange, onRefresh, refreshin
                 <Icon name="home" className="text-[18px]" />
                 Back to Realfeed
               </Link>
+              <button type="button" onClick={() => void logOut()} className="flex items-center gap-sm rounded-md px-sm py-2 text-left font-body text-body-md text-on-surface-variant hover:bg-surface-secondary">
+                <Icon name="logout" className="text-[18px]" />
+                Sign out
+              </button>
             </div>
           </div>
         )}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AdminShell, ADMIN_TITLES, type AdminSection } from '../components/admin/AdminShell';
 import { AnalyticsPanel } from '../components/admin/AnalyticsPanel';
 import { ContentPanel } from '../components/admin/ContentPanel';
@@ -21,18 +21,22 @@ import { fetchAnalytics, rangeFor, type DateRange, type RangeKey } from '../serv
 
 const LEGACY_TABS: Record<string, AdminSection> = { users: 'users', reports: 'reports', verification: 'verification' };
 
-/** /admin and /admin/:section — only for accounts in the admins table (checked on the server). */
+/** /admin/dashboard and /admin/:section — only for accounts in the admins table (checked on the server). */
 export function AdminPage() {
   usePageMeta('Admin · Realfeed');
-  const { isAdmin, loading } = useAuth();
+  const { isAdmin, adminChecked, loading, signOut } = useAuth();
   const { section } = useParams();
   const [params] = useSearchParams();
+  const { search } = useLocation();
+  const navigate = useNavigate();
 
   const legacy = params.get('tab');
   if (legacy && LEGACY_TABS[legacy]) return <Navigate to={`/admin/${LEGACY_TABS[legacy]}`} replace />;
-  if (section && !(section in ADMIN_TITLES)) return <Navigate to="/admin" replace />;
+  // /admin/dashboard is the overview; plain /admin and unknown sections go there.
+  if (!section) return <Navigate to={`/admin/dashboard${search}`} replace />;
+  if (section !== 'dashboard' && !(section in ADMIN_TITLES)) return <Navigate to="/admin/dashboard" replace />;
 
-  if (loading) {
+  if (loading || !adminChecked) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-surface">
         <Icon name="progress_activity" className="animate-spin text-[28px] text-on-surface-variant" />
@@ -51,12 +55,21 @@ export function AdminPage() {
           <p className="font-body text-body-md text-on-surface-variant">
             This dashboard is only for Realfeed admins. If you run this site, sign in with the owner account.
           </p>
-          <Link to="/" className="btn-primary py-2.5">Go to Realfeed</Link>
+          <div className="flex w-full flex-col gap-sm sm:flex-row sm:justify-center">
+            <button
+              type="button"
+              onClick={() => void signOut().then(() => navigate('/admin/login', { replace: true }))}
+              className="btn-primary py-2.5"
+            >
+              Sign in as admin
+            </button>
+            <Link to="/" className="btn-secondary py-2.5">Go to Realfeed</Link>
+          </div>
         </section>
       </div>
     );
   }
-  return <AdminDashboard section={(section as AdminSection | undefined) ?? 'overview'} />;
+  return <AdminDashboard section={section === 'dashboard' ? 'overview' : (section as AdminSection)} />;
 }
 
 function AdminDashboard({ section }: { section: AdminSection }) {

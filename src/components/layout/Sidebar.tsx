@@ -75,7 +75,7 @@ export function Sidebar({ open }: { open: boolean }) {
               Settings
             </NavLink>
             {isAdmin && (
-              <NavLink to="/admin" className="nav-item-quiet">
+              <NavLink to="/admin/dashboard" className="nav-item-quiet">
                 <Icon name="dashboard" className="text-[19px]" />
                 Dashboard
               </NavLink>

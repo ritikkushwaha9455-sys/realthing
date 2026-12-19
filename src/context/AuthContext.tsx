@@ -14,6 +14,8 @@ interface AuthContextValue {
   settings: UserSettings | null;
   /** Moderator (listed in the admins table). */
   isAdmin: boolean;
+  /** True once the admin check for the current account has finished. */
+  adminChecked: boolean;
   /** True until we know whether someone is logged in (and have their profile). */
   loading: boolean;
   profileError: boolean;
@@ -33,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [profileError, setProfileError] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminCheckedFor, setAdminCheckedFor] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -67,7 +70,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSettings(nextSettings);
         fetchIsAdmin()
           .then(setIsAdmin)
-          .catch(() => setIsAdmin(false));
+          .catch(() => setIsAdmin(false))
+          .finally(() => setAdminCheckedFor(id));
       } catch (error) {
         console.error('Could not load your profile', error);
         setProfileError(true);
@@ -82,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSettings(null);
       setProfileError(false);
       setIsAdmin(false);
+      setAdminCheckedFor(null);
       return;
     }
     void loadProfile(userId);
@@ -100,6 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId, loadProfile]);
 
   const loading = !initialized || (Boolean(userId) && profile?.id !== userId && !profileError);
+  const adminChecked = Boolean(userId) && adminCheckedFor === userId;
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -108,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       settings,
       isAdmin,
+      adminChecked,
       loading,
       profileError,
       setProfile,
@@ -115,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       reloadProfile,
       signOut,
     }),
-    [session, profile, settings, isAdmin, loading, profileError, reloadProfile, signOut],
+    [session, profile, settings, isAdmin, adminChecked, loading, profileError, reloadProfile, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

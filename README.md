@@ -65,7 +65,8 @@ Sections 5–10 below are the same steps done by hand, if you prefer.
 | `/post/:id` | *New, same style* | One post with replies (comments) |
 | `/explore` | *New, same style* | Search people and posts, suggestions, photo & reel grid |
 | `/guidelines` | *New, same style* | Community guidelines |
-| `/admin` | *New, same style* | Admin dashboard (admins only): numbers, members with last login, reports |
+| `/admin/dashboard` | *New, same style* | Admin dashboard (admins only): numbers, members with last login, reports |
+| `/admin/login` | *New, same style* | Admin sign-in page, separate from the app's login; non-admin accounts are told to switch account |
 
 Post types: thought, photo, reel (MP4/WebM), song (MP3 + optional cover), poll (2–4 options). Captions are optional for photos, reels and songs.
 The feed is newest-first by default (Settings → Chronological feed off = ranked "For you"), with a "↑ New posts" button when others post.
@@ -208,7 +209,7 @@ Invoke-RestMethod -Method Post -Uri "https://YOUR-PROJECT-REF.supabase.co/functi
 
 ## 8b. Admin dashboard and moderation
 
-**/admin** (sidebar → Dashboard) is only visible to admins and has three tabs:
+**/admin/dashboard** (sidebar → Dashboard) is only visible to admins. It has its own sign-in page at **/admin/login**, separate from the app's login; plain **/admin** opens the dashboard too. Sections:
 
 - **Overview:** today (visitors, new members, logins, new posts); all-time members, posts, likes, replies, saves, follows, poll votes and file storage; content by type (photos, reels, songs, thoughts, polls); 14-day charts of visitors, members and posts; most visited pages, where visitors come from, phone vs computer; Google vs email sign-ins; most active members, recent logins, newest members and top posts.
 - **Visitor counting** is anonymous: one random browser id per page per day (no names, no IP addresses, respects Do Not Track), kept for 120 days. Mention it in your privacy policy.
