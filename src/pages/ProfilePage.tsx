@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PostGrid } from '../components/posts/PostGrid';
-import { AdminProfileActions } from '../components/profile/AdminProfileActions';
 import { EditProfileModal } from '../components/profile/EditProfileModal';
 import { FollowListSheet } from '../components/profile/FollowListSheet';
 import { ProfileHeader } from '../components/profile/ProfileHeader';
@@ -207,7 +206,6 @@ export function ProfilePage() {
         onShare={shareProfile}
         onOpenList={canSeePosts ? (kind) => (viewerId ? setListKind(kind) : navigate(`/login?next=${encodeURIComponent(window.location.pathname)}`)) : undefined}
       />
-      {isAdmin && !isOwn && <AdminProfileActions profile={profile} />}
       {profile && listKind && (
         <FollowListSheet
           open

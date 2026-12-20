@@ -28,7 +28,7 @@ interface PostCardProps {
 }
 
 export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
-  const { user, settings, isAdmin } = useAuth();
+  const { user, settings } = useAuth();
   const { toast } = useToast();
   const requireUser = useRequireUser();
   const pending = useRef(new Set<string>());
@@ -36,8 +36,8 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
   const [reporting, setReporting] = useState(false);
 
   const isOwner = user?.id === post.author.id;
-  // Admins can delete anyone's post straight from the feed.
-  const canDelete = isOwner || isAdmin;
+  // Only the author deletes a post here; admins delete other people's posts from the admin dashboard.
+  const canDelete = isOwner;
   const hideLikeCounts = settings?.hideLikeCounts ?? false;
 
   /** Optimistic update: show the change now, undo it if saving fails. */
@@ -168,11 +168,6 @@ export function PostCard({ post, onChange, onDeleted, badge }: PostCardProps) {
         </button>
       </div>
       <div className="flex items-center gap-md">
-        {!isOwner && isAdmin && (
-          <button type="button" onClick={() => setConfirmingDelete(true)} aria-label="Delete post (admin)" title="Delete post (admin)" className={`post-action ${HOVER} text-error`}>
-            <Icon name="delete" className="text-[18px]" />
-          </button>
-        )}
         {isOwner ? (
           <button type="button" onClick={() => setConfirmingDelete(true)} aria-label="Delete post" className={`post-action ${HOVER}`}>
             <Icon name="delete" className="text-[18px]" />
