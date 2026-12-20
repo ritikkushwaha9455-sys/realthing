@@ -5,11 +5,13 @@ import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../lib/errors';
 import { UPLOAD_RULES, acceptFor, fileProblem, inspectVideo, type UploadKind } from '../../lib/media';
 import { createPost } from '../../services/posts';
+import { defaultScheduleTime, formatScheduleTimeInline, schedulePost, scheduleProblem } from '../../services/scheduled';
 import type { Post, PostType } from '../../types/models';
 import { FormAlert } from '../auth/FormAlert';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
+import { ScheduleControl } from './ScheduleControl';
 
 const LIMIT = 500;
 const MAX_POLL_OPTIONS = 4;
@@ -59,6 +61,8 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
   const [checkingVideo, setCheckingVideo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scheduleOn, setScheduleOn] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState<Date>(() => defaultScheduleTime());
 
   const preview = usePreviewUrl(attachment && attachment.kind !== 'audio' ? attachment.file : null);
   const coverPreview = usePreviewUrl(cover);
@@ -73,6 +77,8 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
     setPollOptions(null);
     setPoster(null);
     setError(null);
+    setScheduleOn(false);
+    setScheduleAt(defaultScheduleTime());
     requestAnimationFrame(() => textRef.current?.focus());
   }, [open]);
 
@@ -147,6 +153,7 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
       if (new Set(options.map((option) => option.toLowerCase())).size !== options.length) return 'Each poll option needs to be different.';
     }
     if (type === 'song' && !songTitle.trim()) return 'Add the song title.';
+    if (scheduleOn) return scheduleProblem(scheduleAt);
     return null;
   }
 
@@ -160,23 +167,30 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
     }
     setBusy(true);
     setError(null);
+    const input = {
+      userId: user.id,
+      type,
+      body: body.trim(),
+      file: attachment?.file ?? null,
+      cover,
+      poster: type === 'reel' ? poster : null,
+      songTitle,
+      songArtist,
+      options: (pollOptions ?? []).map((option) => option.trim()),
+    };
     try {
-      const post = await createPost({
-        userId: user.id,
-        type,
-        body: body.trim(),
-        file: attachment?.file ?? null,
-        cover,
-        poster: type === 'reel' ? poster : null,
-        songTitle,
-        songArtist,
-        options: (pollOptions ?? []).map((option) => option.trim()),
-      });
+      if (scheduleOn) {
+        await schedulePost(input, scheduleAt);
+        onClose();
+        toast(`${type === 'reel' ? 'Reel' : 'Post'} scheduled for ${formatScheduleTimeInline(scheduleAt)}`);
+        return;
+      }
+      const post = await createPost(input);
       onCreated(post);
       onClose();
       toast('Posted');
     } catch (failure) {
-      setError(errorMessage(failure, 'Your post didn’t go through. Try again.'));
+      setError(errorMessage(failure, scheduleOn ? 'It couldn’t be scheduled. Try again.' : 'Your post didn’t go through. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -391,12 +405,27 @@ export function Composer({ open, onClose, onCreated }: ComposerProps) {
           }}
         />
 
+        <ScheduleControl
+          enabled={scheduleOn}
+          onEnabledChange={(on) => {
+            setScheduleOn(on);
+            setError(null);
+            if (on && scheduleProblem(scheduleAt)) setScheduleAt(defaultScheduleTime());
+          }}
+          value={scheduleAt}
+          onChange={setScheduleAt}
+          disabled={busy}
+          label={type === 'reel' ? 'Schedule this reel' : 'Schedule this post'}
+          onLink={onClose}
+        />
+
         <div className="flex items-center justify-end gap-sm">
           <button type="button" onClick={onClose} disabled={busy} className="btn-secondary px-md py-2.5">
             Cancel
           </button>
-          <button type="submit" disabled={!canPost} className="btn-primary min-w-[6rem] py-2.5">
-            {busy ? (attachment ? 'Uploading…' : 'Posting…') : 'Post'}
+          <button type="submit" disabled={!canPost || (scheduleOn && Boolean(scheduleProblem(scheduleAt)))} className="btn-primary min-w-[6rem] py-2.5">
+            {scheduleOn && <Icon name="schedule" className="text-[18px]" />}
+            {busy ? (attachment ? 'Uploading…' : scheduleOn ? 'Scheduling…' : 'Posting…') : scheduleOn ? 'Schedule' : 'Post'}
           </button>
         </div>
       </form>

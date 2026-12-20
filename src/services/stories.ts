@@ -178,21 +178,26 @@ export interface NewStory {
   elements: StoryElement[];
 }
 
+/** Uploads a story's photo or video (nothing for text stories) and returns its path in the stories bucket. */
+export async function uploadStoryFile(input: NewStory, onStep?: (step: 'uploading' | 'saving') => void): Promise<string | null> {
+  if (input.kind === 'text') return null;
+  if (!input.file) throw new Error('Add a photo or video first.');
+  onStep?.('uploading');
+  const contentType = input.kind === 'photo' ? 'image/jpeg' : input.fileType || 'video/mp4';
+  if (R2_UPLOADS) return r2Upload('story', input.file, contentType);
+  const ext = input.kind === 'photo' ? 'jpg' : input.fileType?.startsWith('video/webm') ? 'webm' : 'mp4';
+  const mediaPath = `${input.userId}/${uuid()}.${ext}`;
+  const { error } = await supabase.storage.from(BUCKET).upload(mediaPath, input.file, { contentType, upsert: false });
+  if (error) throw error;
+  return mediaPath;
+}
+
+export async function removeStoryFile(path: string | null) {
+  if (path) await removePaths(BUCKET, [path]);
+}
+
 export async function publishStory(input: NewStory, onStep?: (step: 'uploading' | 'saving') => void): Promise<Story> {
-  let mediaPath: string | null = null;
-  if (input.kind !== 'text') {
-    if (!input.file) throw new Error('Add a photo or video first.');
-    onStep?.('uploading');
-    const contentType = input.kind === 'photo' ? 'image/jpeg' : input.fileType || 'video/mp4';
-    if (R2_UPLOADS) {
-      mediaPath = await r2Upload('story', input.file, contentType);
-    } else {
-      const ext = input.kind === 'photo' ? 'jpg' : input.fileType?.startsWith('video/webm') ? 'webm' : 'mp4';
-      mediaPath = `${input.userId}/${uuid()}.${ext}`;
-      const { error } = await supabase.storage.from(BUCKET).upload(mediaPath, input.file, { contentType, upsert: false });
-      if (error) throw error;
-    }
-  }
+  const mediaPath = await uploadStoryFile(input, onStep);
   onStep?.('saving');
   const { data, error } = await supabase
     .from('stories')

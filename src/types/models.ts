@@ -74,7 +74,7 @@ export interface Comment {
 
 export type FollowStatus = 'none' | 'pending' | 'accepted';
 
-export type NotificationKind = 'like' | 'comment' | 'follow' | 'follow_request' | 'follow_accept';
+export type NotificationKind = 'like' | 'comment' | 'follow' | 'follow_request' | 'follow_accept' | 'scheduled';
 
 export interface AppNotification {
   id: string;

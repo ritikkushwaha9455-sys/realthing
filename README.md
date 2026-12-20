@@ -207,6 +207,15 @@ select vault.create_secret('PASTE-THE-CRON_SECRET', 'digest_cron_secret');
 Invoke-RestMethod -Method Post -Uri "https://YOUR-PROJECT-REF.supabase.co/functions/v1/weekly-digest" -Headers @{ "x-cron-secret" = $CRON_SECRET }
 ```
 
+## 8a. Scheduled posts, reels and stories
+
+Like Instagram's **Schedule this post**: in the post box turn on **Schedule this post / reel**, pick a date and time (10 minutes to 75 days ahead) and tap **Schedule**. In the story editor tap the **clock** next to *Share to Story*. Files upload right away; at the chosen time the database shares it by itself and the author gets an Activity notification (“your scheduled reel is now live”).
+
+- **Scheduled content** (`/scheduled`, also on your own profile and in Settings): grouped by day with the exact time; **Share now**, **Reschedule** and **Delete** (deleting removes its files).
+- Everything is checked when you schedule it (caption length, poll options, files, story limits), so it can't fail later because of the post itself. If something still can't be shared (e.g. 30 stories that day) it is marked **Couldn't be shared** with the reason.
+- A pg_cron job shares due items every minute; the app also asks for it when someone opens Realfeed, so posts still go out if pg_cron is off. Stories last 24 hours from the moment they go live.
+- Setup: run `supabase/upgrade-scheduled-posts.sql` once in the SQL Editor (safe to run again). Tests: `supabase/tests/scheduled-tests.sql` (32 checks).
+
 ## 8b. Admin dashboard and moderation
 
 **/admin/dashboard** (sidebar → Dashboard) is only visible to admins. It has its own sign-in page at **/admin/login**, separate from the app's login; plain **/admin** opens the dashboard too. Sections:

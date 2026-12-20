@@ -16,6 +16,7 @@ import { formatCount, pluralize } from '../lib/format';
 import { fetchProfilePosts, fetchSavedPosts, type ProfileTab } from '../services/posts';
 import { fetchProfileByHandle, resolveHandle, fetchProfileStats, type ProfileStats } from '../services/profiles';
 import { fetchFollowStatus, type FollowListKind } from '../services/social';
+import { SCHEDULED_CHANGED, countScheduled } from '../services/scheduled';
 import type { FollowStatus, Post, Profile } from '../types/models';
 
 const TABS: { value: ProfileTab; label: string }[] = [
@@ -45,6 +46,22 @@ export function ProfilePage() {
 
   const viewerId = user?.id ?? null;
   const isOwn = Boolean(profile && viewerId === profile.id);
+  const [scheduledCount, setScheduledCount] = useState(0);
+  // Your own profile shows how many posts are waiting to be shared (like Instagram's scheduled content).
+  useEffect(() => {
+    if (!isOwn) {
+      setScheduledCount(0);
+      return;
+    }
+    let active = true;
+    const refresh = () => void countScheduled().then((count) => active && setScheduledCount(count));
+    refresh();
+    window.addEventListener(SCHEDULED_CHANGED, refresh);
+    return () => {
+      active = false;
+      window.removeEventListener(SCHEDULED_CHANGED, refresh);
+    };
+  }, [isOwn]);
 
   usePageMeta(profile ? `${profile.displayName} (@${profile.handle}) · realfeed.` : 'Profile · realfeed.', profile?.bio || undefined);
 
@@ -183,6 +200,7 @@ export function ProfilePage() {
         profile={profile}
         stats={stats}
         isOwn={isOwn}
+        scheduledCount={isOwn ? scheduledCount : 0}
         followStatus={followStatus}
         onFollowChange={changeFollow}
         onEdit={() => setEditing(true)}

@@ -160,6 +160,17 @@ export function SettingsPage() {
         </Link>
       )}
 
+      <Link to="/scheduled" className="card flex items-center gap-sm p-md hover:border-on-surface-variant">
+        <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-[#5856D6] text-white">
+          <Icon name="calendar_today" className="text-[16px]" />
+        </span>
+        <span className="flex-1">
+          <span className="block font-label text-label-lg text-on-surface">Scheduled content</span>
+          <span className="block font-body text-body-sm text-on-surface-variant">Posts, reels and stories waiting to be shared</span>
+        </span>
+        <Icon name="chevron_right" className="text-[20px] text-on-surface-variant" />
+      </Link>
+
       {savedBanner && (
         <div role="status" className="flex items-center justify-between gap-sm rounded border border-primary bg-brand-lime px-md py-3 text-on-brand-lime">
           <span className="font-label text-label-lg">{savedBanner}</span>

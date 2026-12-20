@@ -4,6 +4,8 @@ import { AppLayout } from './components/layout/AppLayout';
 import { RequireAuth } from './components/layout/RequireAuth';
 import { PageLoading } from './components/ui/PageLoading';
 import { lazyPage } from './lib/lazyPage';
+import { useAuth } from './context/AuthContext';
+import { publishDueScheduled } from './services/scheduled';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -19,6 +21,7 @@ const MessagesPage = lazyPage(() => import('./pages/MessagesPage'), 'MessagesPag
 const NotificationsPage = lazyPage(() => import('./pages/NotificationsPage'), 'NotificationsPage');
 const PostPage = lazyPage(() => import('./pages/PostPage'), 'PostPage');
 const ReelsPage = lazyPage(() => import('./pages/ReelsPage'), 'ReelsPage');
+const ScheduledPage = lazyPage(() => import('./pages/ScheduledPage'), 'ScheduledPage');
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage');
 const SignupPage = lazyPage(() => import('./pages/SignupPage'), 'SignupPage');
 const StoryLinkPage = lazyPage(() => import('./pages/StoryLinkPage'), 'StoryLinkPage');
@@ -55,8 +58,30 @@ function usePrefetchScreens() {
   }, []);
 }
 
+/**
+ * Scheduled posts are shared by a database job every minute. As a fallback (if that job is off),
+ * signed-in visitors ask the database to share anything that is due: on opening and every 2 minutes.
+ */
+function usePublishScheduled() {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (!userId) return;
+    const run = () => {
+      if (document.visibilityState === 'visible') void publishDueScheduled();
+    };
+    const first = window.setTimeout(run, 3000);
+    const timer = window.setInterval(run, 120_000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [userId]);
+}
+
 export function App() {
   usePrefetchScreens();
+  usePublishScheduled();
   return (
     <Suspense fallback={<PageLoading fullScreen />}>
       <Routes>
@@ -85,6 +110,7 @@ export function App() {
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/scheduled" element={<ScheduledPage />} />
             <Route path="/messages" element={<MessagesPage />} />
             <Route path="/messages/:conversationId" element={<MessagesPage />} />
           </Route>

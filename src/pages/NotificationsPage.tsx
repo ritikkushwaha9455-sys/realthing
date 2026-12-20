@@ -21,6 +21,7 @@ const ICON: Record<AppNotification['kind'], string> = {
   follow: 'person_add',
   follow_request: 'person_add',
   follow_accept: 'how_to_reg',
+  scheduled: 'schedule',
 };
 
 function describe(item: AppNotification): string {
@@ -32,6 +33,8 @@ function describe(item: AppNotification): string {
       return item.excerpt ? `replied: “${item.excerpt}”` : `replied to your ${noun}.`;
     case 'follow_accept':
       return 'accepted your follow request.';
+    case 'scheduled':
+      return `— your scheduled ${item.post ? NOUN[item.post.type] : item.excerpt === 'story' ? 'story' : 'post'} is now live.`;
     default:
       return 'started following you.';
   }
@@ -159,7 +162,7 @@ export function NotificationsPage() {
             </h2>
             <ul className="divide-y divide-outline-variant">
               {items.map((item) => {
-                const href = item.post && (item.kind === 'like' || item.kind === 'comment') ? `/post/${item.post.id}` : `/u/${item.actor.handle}`;
+                const href = item.post && (item.kind === 'like' || item.kind === 'comment' || item.kind === 'scheduled') ? `/post/${item.post.id}` : `/u/${item.actor.handle}`;
                 return (
                   <li key={item.id}>
                     <Link

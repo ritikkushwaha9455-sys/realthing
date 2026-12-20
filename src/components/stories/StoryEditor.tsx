@@ -5,6 +5,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { errorMessage } from '../../lib/errors';
 import { uuid } from '../../lib/uuid';
 import { searchProfiles } from '../../services/profiles';
+import { defaultScheduleTime, formatScheduleTimeInline, scheduleProblem, scheduleStory } from '../../services/scheduled';
 import {
   STORY_MAX_VIDEO_SECONDS,
   preparePhoto,
@@ -15,6 +16,7 @@ import {
   type StoryLayout,
 } from '../../services/stories';
 import type { ProfileSummary } from '../../types/models';
+import { ScheduleControl } from '../posts/ScheduleControl';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Icon } from '../ui/Icon';
 import { UserName } from '../ui/UserName';
@@ -85,6 +87,8 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
   const [busy, setBusy] = useState<null | 'preparing' | 'uploading' | 'saving'>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState<Date>(() => defaultScheduleTime());
   const [source, setSource] = useState<'camera' | 'gallery' | 'text'>('gallery');
 
   const canvasBox = useRef<HTMLDivElement>(null);
@@ -471,10 +475,54 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
   }
 
   // ---- share ----
+  function storyElements() {
+    return snap.elements.filter((element) => element.type !== 'text' || (element.text ?? '').trim());
+  }
+
+  function openSchedule() {
+    if (busy) return;
+    setError(null);
+    if (kind === 'text' && !storyElements().length) {
+      setError('Write something or add a sticker first.');
+      return;
+    }
+    if (scheduleProblem(scheduleAt)) setScheduleAt(defaultScheduleTime());
+    setSelectedId(null);
+    setScheduling(true);
+  }
+
+  async function scheduleShare() {
+    if (busy || !user) return;
+    const problem = scheduleProblem(scheduleAt);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError(null);
+    try {
+      let blob: Blob | null = file;
+      if (kind === 'photo' && file) {
+        setBusy('preparing');
+        blob = await preparePhoto(file);
+      }
+      await scheduleStory(
+        { userId: user.id, kind, file: blob, fileType: file?.type, background: snap.background, layout: snap.layout, elements: storyElements() },
+        scheduleAt,
+        (next) => setBusy(next),
+      );
+      toast(`Story scheduled for ${formatScheduleTimeInline(scheduleAt)}`);
+      setScheduling(false);
+      onClose();
+    } catch (problem) {
+      setError(errorMessage(problem, 'Your story couldn’t be scheduled. Try again.'));
+      setBusy(null);
+    }
+  }
+
   async function share() {
     if (busy || !user) return;
     setError(null);
-    const elements = snap.elements.filter((element) => element.type !== 'text' || (element.text ?? '').trim());
+    const elements = storyElements();
     if (kind === 'text' && !elements.length) {
       setError('Write something or add a sticker first.');
       return;
@@ -530,6 +578,10 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
       if (event.key === 'Escape') {
         if (confirmClose) return;
         event.preventDefault();
+        if (scheduling) {
+          if (!busy) setScheduling(false);
+          return;
+        }
         if (panel) closePanel();
         else if (step === 'preview') setStep('edit');
         else requestClose();
@@ -630,6 +682,9 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
               <div className="flex items-center justify-end gap-2">
                 <button type="button" onClick={() => { setSelectedId(null); setStep('preview'); }} className="rounded-full bg-white/15 px-4 py-2.5 text-sm font-bold backdrop-blur hover:bg-white/25">
                   Preview
+                </button>
+                <button type="button" onClick={openSchedule} disabled={Boolean(busy)} aria-label="Schedule story" title="Schedule" className="flex h-[42px] w-[42px] items-center justify-center rounded-full bg-white/15 backdrop-blur hover:bg-white/25 disabled:opacity-60">
+                  <Icon name="schedule" className="text-[20px]" />
                 </button>
                 <button type="button" onClick={share} disabled={Boolean(busy)} className="rounded-full bg-white px-5 py-2.5 text-sm font-bold text-black hover:bg-white/90 disabled:opacity-60">
                   {shareLabel}
@@ -929,10 +984,34 @@ export function StoryEditor({ open, onClose, onPublished }: StoryEditorProps) {
               <button type="button" onClick={() => setStep('edit')} disabled={Boolean(busy)} className="min-h-[44px] rounded-full bg-white/15 px-4 text-sm font-bold backdrop-blur hover:bg-white/25">
                 Back to edit
               </button>
+              <button type="button" onClick={openSchedule} disabled={Boolean(busy)} aria-label="Schedule story" title="Schedule" className="flex h-[44px] w-[44px] items-center justify-center rounded-full bg-white/15 backdrop-blur hover:bg-white/25 disabled:opacity-60">
+                <Icon name="schedule" className="text-[20px]" />
+              </button>
               <button type="button" onClick={share} disabled={Boolean(busy)} className="min-h-[44px] rounded-full bg-white px-5 text-sm font-bold text-black disabled:opacity-60">
                 {shareLabel}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {scheduling && (
+        <div className="absolute inset-0 z-40 flex items-end justify-center bg-black/55 backdrop-blur-[2px] md:items-center" role="dialog" aria-modal="true" aria-labelledby="schedule-story-title">
+          <button type="button" aria-label="Close" className="absolute inset-0 cursor-default" onClick={() => !busy && setScheduling(false)} />
+          <div className="relative w-full max-w-[440px] animate-sheet-in rounded-t-[20px] bg-[#1C1C1E] p-md pb-[max(1rem,env(safe-area-inset-bottom))] text-white shadow-2xl md:rounded-[20px] md:animate-surface-in">
+            <span aria-hidden="true" className="mx-auto mb-sm block h-[5px] w-9 rounded-full bg-white/30 md:hidden" />
+            <div className="mb-md flex items-center justify-between gap-sm">
+              <button type="button" onClick={() => setScheduling(false)} disabled={Boolean(busy)} className="min-h-[44px] px-1 text-[17px] text-[#0A84FF] disabled:opacity-50">
+                Cancel
+              </button>
+              <h2 id="schedule-story-title" className="text-[17px] font-semibold">Schedule story</h2>
+              <button type="button" onClick={scheduleShare} disabled={Boolean(busy) || Boolean(scheduleProblem(scheduleAt))} className="min-h-[44px] px-1 text-[17px] font-semibold text-[#0A84FF] disabled:opacity-40">
+                {busy ? (busy === 'uploading' ? 'Uploading…' : 'Saving…') : 'Schedule'}
+              </button>
+            </div>
+            <ScheduleControl dark value={scheduleAt} onChange={setScheduleAt} disabled={Boolean(busy)} label="Share to your story" showLink={false} />
+            {error && <p role="alert" className="mt-sm rounded-lg bg-[#ff3b5c]/15 px-3 py-2 text-sm font-semibold text-[#ff8aa0]">{error}</p>}
+            <p className="mt-sm px-sm text-[13px] leading-snug text-white/60">Your story goes live at this time and stays up for 24 hours from then.</p>
           </div>
         </div>
       )}

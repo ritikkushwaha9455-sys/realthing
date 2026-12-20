@@ -19,6 +19,7 @@ const KIND_TEXT: Record<string, string> = {
   follow: 'followed',
   follow_request: 'asked to follow',
   follow_accept: 'accepted the request of',
+  scheduled: 'had a scheduled post go live for',
 };
 
 /** Every notification sent on Realfeed, newest first. Admins can delete any of them. */

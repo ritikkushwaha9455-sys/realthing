@@ -106,6 +106,7 @@ const ICONS: Record<string, LucideIcon> = {
   how_to_reg: UserCheck,
   how_to_vote: Vote,
   ios_share: Send,
+  send: Send,
   apple_share: Share, // Safari's Share button: square with an arrow up
   upload: Upload,
   key: KeyRound,

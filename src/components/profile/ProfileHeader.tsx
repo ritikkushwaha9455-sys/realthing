@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { formatCount, joinedLabel } from '../../lib/format';
 import type { ProfileStats } from '../../services/profiles';
 import type { FollowStatus, Profile } from '../../types/models';
@@ -11,6 +12,8 @@ interface ProfileHeaderProps {
   profile: Profile;
   stats: ProfileStats | null;
   isOwn: boolean;
+  /** Your own profile: how many posts are waiting to be shared. */
+  scheduledCount?: number;
   followStatus: FollowStatus;
   onFollowChange: (status: FollowStatus) => void;
   onEdit: () => void;
@@ -20,7 +23,7 @@ interface ProfileHeaderProps {
 }
 
 /** Pink cover, avatar, actions, bio, details and counts from the Stitch "My Profile" screen. */
-export function ProfileHeader({ profile, stats, isOwn, followStatus, onFollowChange, onEdit, onShare, onOpenList }: ProfileHeaderProps) {
+export function ProfileHeader({ profile, stats, isOwn, scheduledCount = 0, followStatus, onFollowChange, onEdit, onShare, onOpenList }: ProfileHeaderProps) {
   return (
     <section aria-label="Profile overview" className="overflow-hidden rounded-xl border border-outline-variant bg-surface shadow-sm">
       <div className="relative h-36 bg-brand-pink md:h-44" />
@@ -36,10 +39,19 @@ export function ProfileHeader({ profile, stats, isOwn, followStatus, onFollowCha
               Share profile
             </button>
             {isOwn ? (
-              <button type="button" onClick={onEdit} className="btn-primary py-2.5">
-                <Icon name="edit" className="text-[18px]" />
-                Edit profile
-              </button>
+              <>
+                <button type="button" onClick={onEdit} className="btn-primary py-2.5">
+                  <Icon name="edit" className="text-[18px]" />
+                  Edit profile
+                </button>
+                {scheduledCount > 0 && (
+                  <Link to="/scheduled" className="pill-outline py-2.5" aria-label={`Scheduled content: ${scheduledCount}`}>
+                    <Icon name="calendar_today" className="text-[18px]" />
+                    Scheduled
+                    <span className="rounded-full bg-surface-secondary px-1.5 font-label text-label-sm tabular-nums">{scheduledCount}</span>
+                  </Link>
+                )}
+              </>
             ) : (
               <>
                 <MessageButton userId={profile.id} name={profile.displayName} />
