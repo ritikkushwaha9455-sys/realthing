@@ -17,7 +17,7 @@ import { FEED_FILTERS, parseFeedFilter } from '../lib/feed-filters';
 import { countNewPosts, fetchFeed } from '../services/posts';
 
 export function HomePage() {
-  usePageMeta('realfeed. · Less perfect. More personal.');
+  usePageMeta('Realfeed – Social app for real photos, reels & moments');
   const { user, settings, loading: authLoading } = useAuth();
   const { openComposer, onPostCreated } = useComposer();
   const [params] = useSearchParams();

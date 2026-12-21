@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 const DEFAULT_DESCRIPTION =
-  'realfeed. is a calm corner of the internet for real moments, camera-roll favourites, songs and thoughts worth sharing.';
+  'Share real moments, reels, songs and thoughts with people you know. Free on web and Android.';
 
 /** Sets the browser tab title and meta description for the current page. */
 export function usePageMeta(title: string, description = DEFAULT_DESCRIPTION) {
