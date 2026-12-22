@@ -45,6 +45,11 @@ const ROUTES = [
   { path: 'reels', title: 'Reels · realfeed.', description: 'Short videos from people on realfeed.', sitemap: true },
   { path: 'explore', title: 'Explore · realfeed.', description: 'Find people, photos, reels and thoughts on realfeed.', sitemap: true },
   { path: 'guidelines', title: 'Community guidelines · realfeed.', description: 'How we keep realfeed. real, kind and safe.', sitemap: true },
+  { path: 'about', title: 'About Realfeed · Social app for real photos, reels & moments', description: 'Realfeed is a free social app from India for sharing real photos, reels, stories, songs and thoughts with the people you know.', sitemap: true },
+  { path: 'contact', title: 'Contact Realfeed · Help, feedback and requests', description: 'Contact the Realfeed team for help with your account, privacy requests, copyright notices, safety reports and feedback.', sitemap: true },
+  { path: 'privacy', title: 'Privacy Policy · Realfeed', description: 'What information Realfeed collects, why, who can see it, and the choices you have.', sitemap: true },
+  { path: 'terms', title: 'Terms of Service · Realfeed', description: 'The rules for using Realfeed: your account, your content, what is not allowed, and our responsibilities.', sitemap: true },
+  { path: 'copyright', title: 'Copyright policy · Realfeed', description: 'Who owns what on Realfeed, and how to report content that uses your work without permission.', sitemap: true },
 ];
 
 const escapeHtml = (value) =>
@@ -57,6 +62,8 @@ function withMeta(html, { path, title, description, noindex }) {
     .replace(/(<meta name="description" content=")[^"]*(")/, `$1${escapeHtml(description)}$2`)
     .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${escapeHtml(title)}$2`)
     .replace(/(<meta property="og:description" content=")[^"]*(")/, `$1${escapeHtml(description)}$2`)
+    .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${escapeHtml(title)}$2`)
+    .replace(/(<meta name="twitter:description" content=")[^"]*(")/, `$1${escapeHtml(description)}$2`)
     .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${url}$2`)
     .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${url}$2`);
   if (noindex) out = out.replace('</head>', '    <meta name="robots" content="noindex" />\n  </head>');

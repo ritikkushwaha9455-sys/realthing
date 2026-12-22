@@ -6,6 +6,7 @@ import { InstallAppCard } from '../components/settings/InstallAppCard';
 import { MessagesPrivacyCard } from '../components/settings/MessagesPrivacyCard';
 import { PushCard } from '../components/settings/PushCard';
 import { VerificationCard } from '../components/settings/VerificationCard';
+import { SiteLinksCard } from '../components/layout/SiteLinksCard';
 import { Avatar } from '../components/ui/Avatar';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Icon } from '../components/ui/Icon';
@@ -310,6 +311,8 @@ export function SettingsPage() {
       <VerificationCard />
 
       <InstallAppCard />
+
+      <SiteLinksCard />
 
       <section aria-labelledby="pause-heading" className="card flex flex-wrap items-center justify-between gap-md p-lg md:p-xl">
         <div>

@@ -13,10 +13,13 @@ import { ProfilePage } from './pages/ProfilePage';
 
 // Home, Log in and Profile are in the first download; every other screen loads the first time it is opened.
 const AdminPage = lazyPage(() => import('./pages/AdminPage'), 'AdminPage');
+const AboutPage = lazyPage(() => import('./pages/AboutPage'), 'AboutPage');
 const AdminLoginPage = lazyPage(() => import('./pages/AdminLoginPage'), 'AdminLoginPage');
+const ContactPage = lazyPage(() => import('./pages/ContactPage'), 'ContactPage');
 const ExplorePage = lazyPage(() => import('./pages/ExplorePage'), 'ExplorePage');
 const ForgotPasswordPage = lazyPage(() => import('./pages/ForgotPasswordPage'), 'ForgotPasswordPage');
 const GuidelinesPage = lazyPage(() => import('./pages/GuidelinesPage'), 'GuidelinesPage');
+const LegalPage = lazyPage(() => import('./pages/LegalPage'), 'LegalPage');
 const MessagesPage = lazyPage(() => import('./pages/MessagesPage'), 'MessagesPage');
 const NotificationsPage = lazyPage(() => import('./pages/NotificationsPage'), 'NotificationsPage');
 const PostPage = lazyPage(() => import('./pages/PostPage'), 'PostPage');
@@ -106,6 +109,11 @@ export function App() {
           <Route path="/u/:handle" element={<ProfilePage />} />
           <Route path="/post/:postId" element={<PostPage />} />
           <Route path="/guidelines" element={<GuidelinesPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/privacy" element={<LegalPage doc="privacy" />} />
+          <Route path="/terms" element={<LegalPage doc="terms" />} />
+          <Route path="/copyright" element={<LegalPage doc="copyright" />} />
           <Route element={<RequireAuth />}>
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/settings" element={<SettingsPage />} />

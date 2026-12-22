@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useSitePhotos } from '../../hooks/useSitePhotos';
+import { SITE_LINKS } from '../../content/site';
 import { BrandLink } from '../ui/BrandLink';
 import { Icon } from '../ui/Icon';
 
@@ -41,8 +42,14 @@ export function AuthLayout({ headerHint, headerLink, children }: AuthLayoutProps
 
       <footer className="border-t border-outline-variant bg-surface">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-sm px-md py-md font-body text-body-sm text-on-surface-variant lg:px-xl">
-          <p>© {new Date().getFullYear()} Realfeed. Keep it real.</p>
-          <p>Thoughtfully connected.</p>
+          <p>© {new Date().getFullYear()} Realfeed. All rights reserved.</p>
+          <nav aria-label="About and legal" className="flex flex-wrap gap-x-md gap-y-xs">
+            {SITE_LINKS.map((item) => (
+              <Link key={item.to} to={item.to} className="inline-flex min-h-[32px] items-center hover:text-on-surface">
+                {item.label}
+              </Link>
+            ))}
+          </nav>
         </div>
       </footer>
     </div>

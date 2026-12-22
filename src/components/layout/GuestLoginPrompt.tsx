@@ -7,7 +7,7 @@ import { Icon } from '../ui/Icon';
 import { LogoMark } from '../ui/LogoMark';
 
 /** Pages where visitors can read without being asked to log in. */
-const FREE_PAGES = ['/guidelines'];
+const FREE_PAGES = ['/guidelines', '/about', '/contact', '/privacy', '/terms', '/copyright'];
 /** How long a visitor can scroll before the box appears. */
 const SCROLL_MS = 3500;
 /** …or how far (in screen heights) — roughly one or two posts. */

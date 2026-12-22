@@ -7,6 +7,7 @@ import {
   Search, SearchX, Send, Settings, ShieldCheck, Smartphone, Smile, SquarePen, SquarePlus, Sun, Trash2, TriangleAlert,
   Undo2, Upload, UserCheck, UserPlus, UserRound, UserSearch, UserX, Users, Video, Vote, Volume2, VolumeX, X,
   Share,
+  Copyright, Scale, LifeBuoy, Building2, Sparkles, HeartHandshake,
   Phone,
   Globe,
   PhoneMissed,
@@ -18,6 +19,12 @@ import {
 /** Icon names used across the app → Lucide icons (consistent 1.9px stroke, crisp SVG, no web font). */
 const ICONS: Record<string, LucideIcon> = {
   account_circle: CircleUserRound,
+  copyright: Copyright,
+  scale: Scale,
+  life_buoy: LifeBuoy,
+  building: Building2,
+  sparkles: Sparkles,
+  heart_handshake: HeartHandshake,
   add: Plus,
   activity: Activity,
   reels: SquarePlay,

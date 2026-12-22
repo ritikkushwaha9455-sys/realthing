@@ -164,7 +164,15 @@ export function SignupPage() {
             className="mt-0.5 rounded-sm border-outline text-accent focus:ring-accent"
           />
           <span className="font-body text-body-sm text-on-surface-variant">
-            I agree to keep it real and respect the{' '}
+            I agree to the{' '}
+            <Link to="/terms" target="_blank" className="link-accent font-body">
+              Terms of Service
+            </Link>
+            ,{' '}
+            <Link to="/privacy" target="_blank" className="link-accent font-body">
+              Privacy Policy
+            </Link>{' '}
+            and{' '}
             <Link to="/guidelines" target="_blank" className="link-accent font-body">
               community guidelines
             </Link>

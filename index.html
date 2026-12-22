@@ -18,6 +18,42 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Realfeed – Social app for real photos, reels &amp; moments" />
     <meta name="twitter:description" content="Share real moments, reels, songs and thoughts with people you know. Free on web and Android." />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://realfeed.sbs/#organization",
+            "name": "Realfeed",
+            "url": "https://realfeed.sbs/",
+            "logo": "https://realfeed.sbs/icon-512.png",
+            "email": "hello@realfeed.sbs",
+            "description": "Realfeed is a free social app from India for sharing real photos, reels, stories, songs and thoughts with the people you know.",
+            "foundingDate": "2026",
+            "areaServed": "Worldwide",
+            "address": { "@type": "PostalAddress", "addressCountry": "IN" },
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "contactType": "customer support",
+              "email": "hello@realfeed.sbs",
+              "url": "https://realfeed.sbs/contact",
+              "availableLanguage": ["English", "Hindi"]
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://realfeed.sbs/#website",
+            "name": "Realfeed",
+            "alternateName": ["realfeed.sbs", "Realfeed app"],
+            "url": "https://realfeed.sbs/",
+            "description": "Share real moments, reels, songs and thoughts with people you know. Free on web and Android.",
+            "inLanguage": "en",
+            "publisher": { "@id": "https://realfeed.sbs/#organization" }
+          }
+        ]
+      }
+    </script>
     <script>
       // Apply light/dark before the page paints, so there's no white flash in dark mode.
       (function () {
